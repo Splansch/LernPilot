@@ -3,7 +3,7 @@
 // Nur Konten mit gültigem Einmal-Code (oder der Admin) dürfen die KI benutzen, mit Tageslimit.
 
 const LIMIT = Number(Deno.env.get("LERNPILOT_KI_LIMIT") ?? 100); // Anfragen pro Konto und Tag
-const MODELS = (Deno.env.get("LERNPILOT_KI_MODELL") ?? "gemini-2.5-flash,gemini-2.5-flash-lite").split(",").map((m) => m.trim()).filter(Boolean);
+const MODELS = (Deno.env.get("LERNPILOT_KI_MODELL") ?? "gemini-3.5-flash-lite,gemini-3.5-flash").split(",").map((m) => m.trim()).filter(Boolean);
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -58,7 +58,8 @@ Deno.serve(async (req) => {
       return json({ text, modell: model });
     }
     last = d.error?.message ?? String(g.status);
-    if (g.status !== 429 && g.status !== 404 && g.status !== 503) break; // nur bei "ausgelastet" oder "Modell gibt es nicht" das nächste Modell probieren
+    if (g.status === 401 || g.status === 403) break; // Schlüssel-Problem: anderes Modell hilft nicht
+    // sonst (ausgelastet, Modell gibt es nicht mehr, ...) das nächste Modell probieren
     if (g.status === 429) last = "limit-google";
   }
   return json({ fehler: last === "limit-google" ? "limit-google" : "google", info: last.slice(0, 300) });
