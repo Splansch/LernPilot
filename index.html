@@ -188,6 +188,22 @@ details.acc{border:1px solid var(--line);border-radius:8px;padding:10px 14px;mar
 details.acc .led{width:8px;height:8px;border-radius:50%;background:#c9c5ba;flex:none}details.acc .led.on{background:var(--ok)}
 details.acc summary{cursor:pointer;font-weight:500;display:flex;align-items:center;gap:8px}
 details.acc p,details.acc ul{margin:6px 0;color:var(--ink2);font-size:13.5px}
+.subnav{padding-left:29px;font-size:13.5px}
+.bs-q{font-family:var(--serif);font-size:23px;line-height:1.35;margin:6px 0 4px}
+.bs-ctx{font-size:13px;color:var(--ink2);background:var(--warm);border-radius:6px;padding:7px 11px;display:inline-block;margin-bottom:10px}
+.bs .opt{min-height:52px;font-size:16px;padding:13px 16px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.bs .opt .k{flex:none}
+.bs button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.bs .next{min-height:48px;padding:10px 22px;font-size:15px}
+.bs-verdict{font-weight:600;margin-top:14px}
+.bs-verdict.ok{color:var(--ok)}.bs-verdict.no{color:var(--bad)}
+.bs-phase{display:flex;gap:8px;margin:2px 0 14px;flex-wrap:wrap}
+.bs-phase span{font-size:12px;font-weight:600;padding:3px 9px;border-radius:5px;background:var(--line2);color:var(--muted)}
+.bs-phase span.on{background:var(--accent-soft);color:var(--accent-dark)}
+.bs-phase span.done{color:var(--ok)}
+table.bs-sheet td:first-child{font-weight:500;white-space:nowrap}
+table.bs-sheet td.grp{background:var(--accent-soft);font-weight:600;color:var(--accent-dark);padding:7px 14px;font-size:13px}
+@media(hover:none){.opt:hover{background:#fff}.opt.right:hover{background:var(--ok-soft)}.opt.wrong:hover{background:var(--bad-soft)}}
 .accname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
 </style>
 </head>
@@ -419,8 +435,9 @@ function renderAside(){
     <div class="logo"><span class="mark">L</span>LernPilot</div>
     <div class="navitem ${ui.view==='home'?'active':''}" onclick="go('home')">${ic('home')}Übersicht</div>
     <div class="navlbl">Fächer</div>
-    ${state.subjects.map(s=>{const d=daysUntil(s.examDate);return `<div class="navitem ${ui.view==='subject'&&ui.subjectId===s.id?'active':''}" onclick="openSubject('${s.id}')"><span class="sq" style="background:${s.color}"></span>${esc(s.name)}<span class="count">${d!==null&&d>=0?d+' T':''}</span></div>`}).join('')}
+    ${state.subjects.map(s=>{const d=daysUntil(s.examDate);return `<div class="navitem ${ui.view==='subject'&&ui.subjectId===s.id?'active':''}" onclick="openSubject('${s.id}')"><span class="sq" style="background:${s.color}"></span>${esc(s.name)}<span class="count">${d!==null&&d>=0?d+' T':''}</span></div>${isEnglish(s)?`<div class="navitem subnav ${ui.view==='subject'&&ui.subjectId===s.id&&ui.tab==='grammatik'?'active':''}" onclick="openGrammar('${s.id}')">${ic('summary')}Grammatik</div>`:''}`}).join('')}
     <div class="navitem" onclick="newSubjectModal()" style="color:var(--muted)">${ic('plus')}Neues Fach</div>
+    ${state.subjects.some(isEnglish)?'':`<div class="navlbl">Englisch</div><div class="navitem ${ui.view==='grammar'?'active':''}" onclick="openGrammar()">${ic('summary')}Grammatik</div>`}
     <div class="aside-bottom">
       <div class="ai-status"><span class="led ${aiReady()?'on':''}"></span>${aiReady()?`Verbunden mit ${p.name}`:'Keine KI verbunden'}</div>
       <div class="navitem" onclick="aiModal()">${ic('link')}KI verbinden</div>
@@ -434,6 +451,7 @@ function openSubject(id){ ui.view='subject'; ui.subjectId=id; ui.quiz=null; ui.c
 function renderMain(){
   const m = document.getElementById('main');
   if(ui.view==='onboarding') return m.innerHTML = viewOnboarding();
+  if(ui.view==='grammar') return m.innerHTML = `<div class="eyebrow">Englisch</div><h1>Grammatik</h1><div style="margin-top:24px">${viewGrammar()}</div>`;
   if(ui.view==='home' || !subj()) return m.innerHTML = viewHome();
   m.innerHTML = viewSubject();
   const c=document.querySelector('.chat'); if(c) c.scrollTop=c.scrollHeight;
@@ -489,10 +507,12 @@ function viewHome(){
 function viewSubject(){
   const s = subj(); const d = daysUntil(s.examDate); const st=subjStats(s);
   const tabs = [['plan','calendar','Lernplan'],['material','folder','Material'+(s.files.length?' ('+s.files.length+')':'')],['lernen','book','Lernen'],['einstellungen','sliders','Arbeit und Ziel']];
+  if(isEnglish(s)) tabs.splice(3,0,['grammatik','summary','Grammatik']);
   let body='';
   if(ui.tab==='material') body=tabMaterial(s);
   else if(ui.tab==='lernen') body=tabLernen(s);
   else if(ui.tab==='einstellungen') body=tabSettings(s);
+  else if(ui.tab==='grammatik'&&isEnglish(s)) body=viewGrammar();
   else body=tabPlan(s);
   return `<div class="row between" style="align-items:flex-end">
      <div><div class="eyebrow" style="display:flex;align-items:center;gap:7px"><span class="sq" style="background:${s.color}"></span>Fach</div><h1 style="margin:0">${esc(s.name)}</h1>
@@ -912,6 +932,142 @@ async function listCodes(){
 async function resetCode(id,name){ if(confirm('Code von „'+name+'“ freigeben? Das bisherige Gerät verliert den Zugang, der Code kann dann auf einem neuen Gerät eingelöst werden.')){ await rpc('lp_admin_reset',{p_admin:adminCode,p_id:id}).catch(e=>toast(e.message)); listCodes(); } }
 async function deleteCode(id,name){ if(confirm('Code von „'+name+'“ löschen? Die Person verliert den Zugang.')){ await rpc('lp_admin_delete',{p_admin:adminCode,p_id:id}).catch(e=>toast(e.message)); listCodes(); } }
 
+/* ---------- Englisch: Grammatik / Backshift-Spiel (Reported Speech) ---------- */
+function isEnglish(s){ return /englisch|english/i.test(s?.name||''); }
+function openGrammar(id){
+  const e=id?state.subjects.find(x=>x.id===id):state.subjects.find(isEnglish);
+  if(e){ ui.view='subject'; ui.subjectId=e.id; ui.tab='grammatik'; ui.quiz=null; ui.cards=null; ui.block=null; }
+  else ui.view='grammar';
+  render(); window.scrollTo(0,0);
+}
+// Jede Aufgabe: Kontext (falls nötig), direkte Rede, richtige Lösung, zwei typische Fehler, Erklärung.
+const BS_TRAIN = [
+  {id:'t1', q:'Mia said, “I am nervous.”', ok:'Mia said that she was nervous.', no:['Mia said that she is nervous.','Mia said that I was nervous.'], ex:'I meint Mia, deshalb wird daraus she. Am wird zu was (Simple Present wird Simple Past).'},
+  {id:'t2', q:'Tom said, “I play football every Sunday.”', ok:'Tom said that he played football every Sunday.', no:['Tom said that he plays football every Sunday.','Tom said that he had play football every Sunday.'], ex:'I meint Tom, also he. Simple Present (play) wird Simple Past (played).'},
+  {id:'t3', q:'Lena said, “I am reading a book.”', ok:'Lena said that she was reading a book.', no:['Lena said that she is reading a book.','Lena said that she read a book.'], ex:'Present Progressive (am reading) wird Past Progressive (was reading). Die -ing-Form bleibt.'},
+  {id:'t4', q:'Ben said, “I lost my key.”', ok:'Ben said that he had lost his key.', no:['Ben said that he lost my key.','Ben said that he has lost his key.'], ex:'Simple Past (lost) wird Past Perfect (had lost). My meint Ben, deshalb wird daraus his.'},
+  {id:'t5', q:'Sarah said, “I have finished my homework.”', ok:'Sarah said that she had finished her homework.', no:['Sarah said that she has finished her homework.','Sarah said that she had finished my homework.'], ex:'Present Perfect (have finished) wird Past Perfect (had finished). My wird zu her, weil Sarah gemeint ist.'},
+  {id:'t6', q:'Max said, “I was watching TV.”', ok:'Max said that he had been watching TV.', no:['Max said that he was been watching TV.','Max said that he has been watching TV.'], ex:'Past Progressive (was watching) wird Past Perfect Progressive (had been watching).'},
+  {id:'t7', q:'Anna said, “I had already eaten.”', ok:'Anna said that she had already eaten.', no:['Anna said that she has already eaten.','Anna said that she had had already eaten.'], ex:'Past Perfect ist schon die älteste Zeit. Es bleibt Past Perfect, man kann nicht weiter zurückschieben.'},
+  {id:'t8', ctx:'Leon sagt das zu Emma. Später erzählst du es weiter.', q:'Leon said to Emma, “I will help you.”', ok:'Leon told Emma that he would help her.', no:['Leon told Emma that he will help her.','Leon told Emma that he would help you.'], ex:'Will wird zu would. I meint Leon (he), you meint Emma (her).'},
+  {id:'t9', q:'My sister said, “I can swim very well.”', ok:'My sister said that she could swim very well.', no:['My sister said that she can swim very well.','My sister said that I could swim very well.'], ex:'Can wird zu could. I meint deine Schwester, also she.'},
+  {id:'t10', q:'The boys said, “We are going to win the match.”', ok:'The boys said that they were going to win the match.', no:['The boys said that they are going to win the match.','The boys said that they was going to win the match.'], ex:'Are going to wird were going to. We meint die Jungen, also they. Bei they steht were, nicht was.'},
+  {id:'t11', ctx:'Paul sagt das am Montag in der Schule zu Lisa. Am Freitag erzählt Lisa es zu Hause.', q:'Paul said to Lisa, “I will see you here tomorrow.”', ok:'Paul told Lisa that he would see her there the next day.', no:['Paul told Lisa that he would see her here tomorrow.','Paul told Lisa that he would see you there the next day.'], ex:'Lisa ist nicht mehr in der Schule und es ist nicht mehr Montag: here wird there, tomorrow wird the next day. You meint Lisa, also her. Will wird would.'},
+  {id:'t12', ctx:'Kim hat das gestern gesagt.', q:'Kim said, “I am busy today.”', ok:'Kim said that she was busy that day.', no:['Kim said that she was busy today.','Kim said that she is busy that day.'], ex:'Heute ist nicht mehr der Tag, an dem Kim es gesagt hat. Today wird that day, am wird was.'},
+  {id:'t13', ctx:'Mr Green fragt Tom.', q:'Mr Green asked, “Where do you live?”', ok:'Mr Green asked Tom where he lived.', no:['Mr Green asked Tom where did he live.','Mr Green asked Tom where he lives.'], ex:'In der indirekten Frage gibt es kein do/did und die Satzstellung ist wie im Aussagesatz: where + he + lived. You meint Tom, also he.'},
+  {id:'t14', ctx:'Emma fragt Ben.', q:'Emma asked, “Are you hungry?”', ok:'Emma asked Ben if he was hungry.', no:['Emma asked Ben was he hungry.','Emma asked Ben that he was hungry.'], ex:'Ja/Nein-Fragen werden mit if oder whether eingeleitet, danach Aussagesatzstellung: if he was. Are wird was.'},
+  {id:'t15', q:'The teacher said to us, “Open your books.”', ok:'The teacher told us to open our books.', no:['The teacher told us that we open our books.','The teacher told us open your books.'], ex:'Befehle werden mit told + Person + to + Grundform wiedergegeben. Your meint uns, also our.'},
+  {id:'t16', q:'Mum said to me, “Don’t be late.”', ok:'Mum told me not to be late.', no:['Mum told me don’t be late.','Mum told me to be not late.'], ex:'Verneinte Befehle: told + Person + not to + Grundform. Don’t fällt weg.'},
+  {id:'t17', q:'Lisa said to Tom, “Please close the window.”', ok:'Lisa asked Tom to close the window.', no:['Lisa asked Tom close the window.','Lisa asked Tom that he closes the window.'], ex:'Bitten werden mit asked + Person + to + Grundform wiedergegeben. Please fällt weg.'},
+  {id:'t18', q:'Jake said, “Let’s go to the cinema.”', ok:'Jake suggested going to the cinema.', no:['Jake suggested to go to the cinema.','Jake suggested that let’s go to the cinema.'], ex:'Vorschläge mit let’s werden zu suggest + -ing: suggested going. Suggest to go ist ein typischer Fehler.'},
+  {id:'t19', ctx:'Lea spricht gerade jetzt.', q:'Lea says, “I am tired.”', ok:'Lea says that she is tired.', no:['Lea says that she was tired.','Lea says that I am tired.'], ex:'Says steht in der Gegenwart, deshalb gibt es normalerweise keinen Backshift: am wird is. Nur das Pronomen ändert sich: I wird she.'},
+];
+const BS_FINAL = [
+  {id:'f1', q:'Noah said, “We have never been to Paris.”', ok:'Noah said that they had never been to Paris.', no:['Noah said that we had never been to Paris.','Noah said that they have never been to Paris.'], ex:'Present Perfect wird Past Perfect (had been). We meint Noah und seine Familie, also they.'},
+  {id:'f2', ctx:'Grace fragt ihren Vater.', q:'Grace asked, “Can I go to the party?”', ok:'Grace asked her father if she could go to the party.', no:['Grace asked her father if could she go to the party.','Grace asked her father if she can go to the party.'], ex:'Ja/Nein-Frage mit if und Aussagesatzstellung (she could). Can wird could.'},
+  {id:'f3', ctx:'Tim fragt Mia letzte Woche. Heute erzählst du es.', q:'Tim asked, “What did you do yesterday?”', ok:'Tim asked Mia what she had done the day before.', no:['Tim asked Mia what she did yesterday.','Tim asked Mia what had she done the day before.'], ex:'Did you do (Simple Past) wird had done, ohne did und in Aussagesatzstellung. Yesterday wird the day before, weil es nicht mehr derselbe Tag ist.'},
+  {id:'f4', q:'The coach said to the players, “Don’t stop running.”', ok:'The coach told the players not to stop running.', no:['The coach told the players to don’t stop running.','The coach told the players that they don’t stop running.'], ex:'Verneinter Befehl: told + Person + not to + Grundform.'},
+  {id:'f5', q:'Sophie said, “Let’s play a game.”', ok:'Sophie suggested playing a game.', no:['Sophie suggested to play a game.','Sophie suggested us to play a game.'], ex:'Let’s wird zu suggest + -ing: suggested playing.'},
+  {id:'f6', q:'Ryan said, “I was sleeping at ten o’clock.”', ok:'Ryan said that he had been sleeping at ten o’clock.', no:['Ryan said that he was been sleeping at ten o’clock.','Ryan said that he has been sleeping at ten o’clock.'], ex:'Past Progressive (was sleeping) wird Past Perfect Progressive (had been sleeping).'},
+  {id:'f7', ctx:'Der Lehrer spricht gerade jetzt.', q:'The teacher says, “The test will be easy.”', ok:'The teacher says that the test will be easy.', no:['The teacher says that the test would be easy.','The teacher says that the test was easy.'], ex:'Says steht in der Gegenwart, also kein Backshift: will bleibt will.'},
+  {id:'f8', ctx:'Oma ruft aus Hamburg an. Du erzählst es später in Berlin.', q:'Grandma said, “It is raining here now.”', ok:'Grandma said that it was raining there then.', no:['Grandma said that it was raining here now.','Grandma said that it is raining there then.'], ex:'Du bist nicht in Hamburg und es ist später: here wird there, now wird then. Is raining wird was raining.'},
+];
+const BS_SHEET = [
+  ['Zeiten'],
+  ['Simple Present','Simple Past','“I am nervous.” → she was nervous'],
+  ['Present Progressive','Past Progressive','“I am reading.” → she was reading'],
+  ['Simple Past','Past Perfect','“I lost my key.” → he had lost his key'],
+  ['Present Perfect','Past Perfect','“I have finished.” → she had finished'],
+  ['Past Progressive','Past Perfect Progressive','“I was watching TV.” → he had been watching TV'],
+  ['Past Perfect','Past Perfect (bleibt)','“I had eaten.” → she had eaten'],
+  ['will / can','would / could','“I will help.” → he would help'],
+  ['am / is / are going to','was / were going to','“We are going to win.” → they were going to win'],
+  ['Pronomen und Besitzwörter'],
+  ['I / me / my','he, she / him, her / his, her','Mia: “my bag” → her bag'],
+  ['we / our','they / their','“our house” → their house'],
+  ['you / your','je nachdem, wer gemeint ist','zu Emma: “I will help you.” → he would help her'],
+  ['Zeit- und Ortsangaben (wenn Zeit oder Ort sich ändern)'],
+  ['now / today','then / that day','“today” → that day'],
+  ['tomorrow / yesterday','the next day / the day before','“tomorrow” → the next day'],
+  ['next week / last week / ago','the following week / the week before / before','“two days ago” → two days before'],
+  ['here / this','there / that','“here” → there'],
+  ['Fragen, Bitten, Befehle, Vorschläge'],
+  ['“Where do you live?”','asked + Fragewort + Aussagesatz','asked where he lived'],
+  ['“Are you hungry?”','asked if / whether + Aussagesatz','asked if he was hungry'],
+  ['“Open the door.” / “Don’t go.”','told + Person + (not) to','told him (not) to open the door'],
+  ['“Please help me.”','asked + Person + to','asked her to help him'],
+  ['“Let’s go.”','suggested + -ing','suggested going'],
+  ['Kein Backshift'],
+  ['says / tells (Gegenwart)','Zeit bleibt gleich','Lea says, “I am tired.” → she is tired'],
+];
+function bsSheetModal(){
+  if(state.backshift?.phase==='final') return toast('In der Abschlussrunde bleibt der Merkzettel geschlossen.');
+  modal(`<div class="eyebrow">Merkzettel</div><h2>Reported Speech: Backshift</h2><p class="sub" style="margin:-2px 0 14px">Wenn der Einleitungssatz in der Vergangenheit steht (said, told, asked), rückt die Zeit eine Stufe zurück.</p>
+  <div style="overflow-x:auto"><table class="t bs-sheet"><thead><tr><th>Direkte Rede</th><th>Indirekte Rede</th><th>Beispiel</th></tr></thead><tbody>
+  ${BS_SHEET.map(r=>r.length===1?`<tr><td class="grp" colspan="3">${esc(r[0])}</td></tr>`:`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}
+  </tbody></table></div><div class="row end"><button class="next" onclick="closeModal()">Schließen</button></div>`);
+}
+function bsShuffle(a){ a=[...a]; for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+function bsItem(id){ return BS_TRAIN.concat(BS_FINAL).find(x=>x.id===id); }
+function bsSet(){ return state.backshift?.phase==='final'?BS_FINAL:BS_TRAIN; }
+function bsDeal(g){ // nächste Frage aus der Warteschlange holen, Lösungen neu mischen
+  g.cur=g.queue.shift()||null; g.answered=null;
+  if(g.cur){ const it=bsItem(g.cur); g.opts=bsShuffle([it.ok,...it.no]); }
+}
+function bsStart(phase){
+  const set=phase==='final'?BS_FINAL:BS_TRAIN;
+  const g=state.backshift={phase, queue:bsShuffle(set.map(x=>x.id)), solved:[], mistakes:0};
+  closeModal(); bsDeal(g); save(); render(); window.scrollTo(0,0);
+}
+function bsAnswer(k){
+  const g=state.backshift; if(!g||g.answered!=null||!g.cur) return;
+  const it=bsItem(g.cur); g.answered=k;
+  if(g.opts[k]===it.ok){ if(!g.solved.includes(g.cur)) g.solved.push(g.cur); }
+  else { g.mistakes++; g.queue.splice(Math.min(3,g.queue.length),0,g.cur); } // kommt nach 3 anderen Fragen wieder
+  save(); render();
+}
+function bsNext(){
+  const g=state.backshift; if(!g||g.answered==null) return;
+  if(!g.queue.length){
+    if(g.phase==='train') g.phase='trained';
+    else g.phase='done';
+    g.cur=null; g.answered=null;
+  } else bsDeal(g);
+  save(); render(); window.scrollTo(0,0);
+}
+function bsQuit(){ state.backshift=null; save(); render(); }
+function viewGrammar(){
+  const g=state.backshift;
+  const steps=(p)=>`<div class="bs-phase"><span class="${p==='train'?'on':'done'}">1 Training</span><span class="${p==='final'?'on':p==='done'?'done':''}">2 Abschlussrunde</span></div>`;
+  if(!g) return `<div class="card bs">
+      <div class="eyebrow">Spiel</div><h2 style="margin-bottom:4px">Backshift-Spiel</h2>
+      <p class="muted" style="margin:0 0 16px;max-width:620px">Reported Speech: Du siehst einen Satz in direkter Rede und tippst die richtige indirekte Rede an. Falsche Aufgaben kommen nach ein paar anderen Fragen wieder. Erst wenn alle ${BS_TRAIN.length} Trainingsaufgaben gelöst sind, startet die Abschlussrunde mit ${BS_FINAL.length} neuen Sätzen, dann ohne Merkzettel.</p>
+      <div class="row"><button class="ghost next" onclick="bsSheetModal()">${ic('summary')}Merkzettel öffnen</button><button class="next" onclick="bsStart('train')">${ic('play')}Training starten</button></div>
+    </div>`;
+  if(g.phase==='trained') return `<div class="card bs" style="text-align:center;padding:34px">${steps('final')}
+      <div class="eyebrow">Training geschafft</div><div style="font-family:var(--serif);font-size:40px;line-height:1.1">${BS_TRAIN.length} von ${BS_TRAIN.length} gelöst</div>
+      <p class="muted">${g.mistakes?`Unterwegs ${g.mistakes} Fehler, alle selbst korrigiert.`:'Ohne einen einzigen Fehler.'} Jetzt kommt die Abschlussrunde mit ${BS_FINAL.length} neuen Sätzen. Der Merkzettel bleibt dabei geschlossen.</p>
+      <div class="row" style="justify-content:center"><button class="ghost next" onclick="bsSheetModal()">${ic('summary')}Noch einmal Merkzettel ansehen</button><button class="next" onclick="bsStart('final')">${ic('play')}Abschlussrunde starten</button></div></div>`;
+  if(g.phase==='done') return `<div class="card bs" style="text-align:center;padding:34px">${steps('done')}
+      <div class="eyebrow">Fertig</div><div style="font-family:var(--serif);font-size:40px;line-height:1.1">${BS_FINAL.length} von ${BS_FINAL.length} gelöst</div>
+      <p class="muted">${g.mistakes?`In der Abschlussrunde ${g.mistakes} Fehler, alle beim zweiten Versuch richtig.`:'Abschlussrunde ohne Fehler. Backshift sitzt.'}</p>
+      <div class="row" style="justify-content:center"><button class="ghost next" onclick="bsQuit()">Schließen</button><button class="next" onclick="bsStart('train')">${ic('refresh')}Neu spielen</button></div></div>`;
+  const it=bsItem(g.cur), set=bsSet(), n=g.solved.length, a=g.answered, right=a!=null&&g.opts[a]===it.ok;
+  return `<div class="card bs">${steps(g.phase)}
+    <div class="row between"><span class="eyebrow" style="margin:0">${g.phase==='final'?'Abschlussrunde':'Training'}</span><span class="sub" style="color:var(--ink);font-variant-numeric:tabular-nums">${n} von ${set.length} gelöst</span></div>
+    <div class="progress" style="margin:10px 0 18px"><div style="width:${n/set.length*100}%"></div></div>
+    ${it.ctx?`<div class="bs-ctx">${esc(it.ctx)}</div>`:''}
+    <div class="bs-q">${esc(it.q)}</div>
+    <p class="sub" style="margin:0 0 8px">Welche indirekte Rede ist richtig?</p>
+    ${g.opts.map((o,k)=>`<button class="opt ${a!=null?(o===it.ok?'right':(k===a?'wrong':'')):''}" onclick="bsAnswer(${k})" ${a!=null?'disabled':''}><span class="k">${'ABC'[k]}</span>${esc(o)}</button>`).join('')}
+    ${a!=null?`<div class="bs-verdict ${right?'ok':'no'}">${right?'Richtig.':'Leider falsch. Richtig ist: '+esc(it.ok)}</div><div class="explain">${esc(it.ex)}</div>${right?'':'<p class="sub" style="margin:8px 0 0">Diese Aufgabe kommt nach ein paar anderen Fragen noch einmal.</p>'}
+      <div class="row end" style="margin-top:14px"><button class="next" onclick="bsNext()">Weiter ${ic('arrow')}</button></div>`:''}
+    <div class="row between" style="margin-top:18px;border-top:1px solid var(--line2);padding-top:12px">
+      ${g.phase==='train'?`<button class="ghost small" onclick="bsSheetModal()">${ic('summary')}Merkzettel</button>`:'<span class="sub">Merkzettel in der Abschlussrunde geschlossen</span>'}
+      <button class="link small" onclick="if(confirm('Spiel abbrechen? Der Fortschritt geht verloren.'))bsQuit()">Abbrechen</button></div>
+  </div>`;
+}
+
 ICONS.user='<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>';
 ICONS.key='<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>';
 /* Konto-Bereich in der Seitenleiste */
@@ -989,6 +1145,7 @@ document.head.insertAdjacentHTML('beforeend','<style>.setrow{display:flex;justif
 /* ---------- Versionen und Neuigkeiten ----------
    Neue Version: oben in CHANGES einen Eintrag ergänzen. Die erste Zeile ist die aktuelle Version. */
 const CHANGES=[
+  {v:'1.4', d:'20.12.2026', neu:['Backshift-Spiel für Englisch (Reported Speech): Im Fach Englisch gibt es den Tab „Grammatik“ mit Übungsrunden, Merkzettel und Abschlussrunde.','Verpasste Aufgaben rücken automatisch auf die nächsten Lerntage.','Fehler aus der Probearbeit kommen als Extra-Blöcke in deinen Lernplan.','„Wie bereit bist du?“: Bereitschaft pro Thema mit grober Notenprognose im Lernplan und in der Übersicht.','Karteikarten bewertest du jetzt von 1 bis 5. Unsichere Karten kommen früher wieder, unter „Fällige Karten“.','Antworten einsprechen statt tippen, und KI-Antworten, Korrekturen und Karten vorlesen lassen.','Im KI-Chat gibt es erst Tipps und die Lösung erst, wenn du danach fragst (abschaltbar).','Neu unter „Lernen“: Lückentext und Zuordnen-Spiel auf Zeit.','Lerntimer mit Pausen, Lern-Serie und Wochenziel in der Übersicht.','Vokabeln vom Foto der Buchseite werden zu Karteikarten.','Lernzettel zum Ausdrucken oder als PDF, und alle Lerntermine als Kalenderdatei mit Erinnerung.']},
   {v:'1.3', d:'20.12.2026', neu:['Vorschläge und Feedback: Unter „Einstellungen“ → „Vorschlag senden“ kannst du Jannis Verbesserungen, Fehler oder Ideen schicken.','Neuigkeiten: Nach einem Update siehst du einmal, was neu ist. Die Versionsnummer steht oben neben „LernPilot“, antippen zeigt alle Änderungen.','LernPilot prüft beim Öffnen, ob es eine neuere Version gibt, und bietet „Jetzt laden“ an.','Einstellungen klappen in der Seitenleiste weich auf, statt den Hauptbildschirm zu belegen.']},
   {v:'1.2', d:'20.12.2026', neu:['Kostenlose LernPilot-KI: Funktioniert ohne eigenen API-Schlüssel und ist voreingestellt.']},
   {v:'1.1', d:'20.12.2026', neu:['Konten mit Einmal-Codes: Jeder Code gilt nur auf einem Gerät.','App-Icon: LernPilot lässt sich auf dem iPad über „Zum Home-Bildschirm“ wie eine App starten und funktioniert auch ohne Internet.']},
@@ -1080,5 +1237,6 @@ gate();
 if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 </script>
+<script src="plus.js"></script>
 </body>
 </html>
