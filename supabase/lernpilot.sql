@@ -162,3 +162,56 @@ begin
 end $$;
 revoke execute on function public.lp_ki_use(text,text,text,int) from public, anon, authenticated;
 grant execute on function public.lp_ki_use(text,text,text,int) to service_role;
+
+-- ===== Vorschläge und Feedback (Teil 3) =====
+create table if not exists public.lp_feedback (
+  id bigserial primary key,
+  am timestamptz not null default now(),
+  name text not null,
+  art text not null,
+  text text not null,
+  version text,
+  erledigt boolean not null default false
+);
+alter table public.lp_feedback enable row level security;
+revoke all on public.lp_feedback from anon, authenticated;
+
+-- ok | ungueltig | leer | zuviel
+create or replace function public.lp_feedback_send(p_code text, p_device text, p_kind text, p_message text, p_version text) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare n text;
+begin
+  select name into n from public.lp_codes where code_hash = public.lp_hash(p_code) and device = p_device;
+  if n is null then return 'ungueltig'; end if;
+  if trim(coalesce(p_message,'')) = '' then return 'leer'; end if;
+  if (select count(*) from public.lp_feedback where name = n and am > now() - interval '1 day') >= 20 then return 'zuviel'; end if;
+  insert into public.lp_feedback(name, art, text, version)
+    values (n, left(coalesce(nullif(p_kind,''),'Vorschlag'), 30), left(p_message, 2000), left(p_version, 20));
+  return 'ok';
+end $$;
+
+create or replace function public.lp_admin_feedback(p_admin text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.lp_is_admin(p_admin) then return jsonb_build_object('fehler', 'verboten'); end if;
+  return coalesce((select jsonb_agg(to_jsonb(f) order by f.erledigt, f.am desc) from public.lp_feedback f), '[]'::jsonb);
+end $$;
+
+create or replace function public.lp_admin_feedback_set(p_admin text, p_id bigint, p_done boolean) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.lp_is_admin(p_admin) then return 'verboten'; end if;
+  update public.lp_feedback set erledigt = p_done where id = p_id;
+  return 'ok';
+end $$;
+
+create or replace function public.lp_admin_feedback_delete(p_admin text, p_id bigint) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.lp_is_admin(p_admin) then return 'verboten'; end if;
+  delete from public.lp_feedback where id = p_id;
+  return 'ok';
+end $$;
+
+grant execute on function public.lp_feedback_send(text,text,text,text,text), public.lp_admin_feedback(text),
+  public.lp_admin_feedback_set(text,bigint,boolean), public.lp_admin_feedback_delete(text,bigint) to anon, authenticated;
