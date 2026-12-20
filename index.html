@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LernPilot</title>
+<meta name="theme-color" content="#16695c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="LernPilot">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -169,10 +177,23 @@ table.t td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:
 .weak{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line2)}
 .weak:first-of-type{border-top:none}
 @media(max-width:860px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:none;border-bottom:1px solid var(--line)}.aside-bottom{margin:0;border:none;flex-direction:row;flex-wrap:wrap}.grid2,.grid3,.providers{grid-template-columns:1fr 1fr}.modes{grid-template-columns:1fr 1fr}main{padding:22px}}
+[hidden]{display:none!important}
+#gate{min-height:100vh;display:grid;place-items:center;padding:24px}
+.gate-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:30px 32px;width:100%;max-width:440px}
+.gate-card h2{font-family:var(--serif);font-weight:600;margin:0 0 6px}
+.known .row{margin-bottom:6px}.known .row button:first-child{flex:1;justify-content:flex-start}
+.newcode{background:var(--accent-soft);border-radius:8px;padding:10px 14px;margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.newcode code{font-size:19px;letter-spacing:.04em}
+details.acc{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;background:#fff}
+details.acc .led{width:8px;height:8px;border-radius:50%;background:#c9c5ba;flex:none}details.acc .led.on{background:var(--ok)}
+details.acc summary{cursor:pointer;font-weight:500;display:flex;align-items:center;gap:8px}
+details.acc p,details.acc ul{margin:6px 0;color:var(--ink2);font-size:13.5px}
+.accname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
 </style>
 </head>
 <body>
-<div class="app">
+<div id="gate" hidden></div>
+<div class="app" hidden>
   <aside id="aside"></aside>
   <main id="main"></main>
 </div>
@@ -180,6 +201,7 @@ table.t td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:
 <script>
 /* LernPilot – läuft komplett im Browser, Daten liegen in localStorage */
 const STORE_KEY = 'lernpilot_v1';
+let storeKey = STORE_KEY; // wird beim Anmelden auf das Konto gesetzt
 const COLORS = ['#2747b8','#c2562f','#2f7a4f','#b8892a','#7a3fa8','#2a7f9e','#a83f62','#55613a'];
 const ICONS = {
   home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -226,10 +248,10 @@ let state = load();
 let ui = {view: state.onboarded ? (state.subjects[0] ? 'subject' : 'home') : 'onboarding', subjectId: state.subjects[0]?.id, tab:'plan', chat:{}, quiz:null, cards:null, busy:false};
 
 function load(){
-  try{ const s = JSON.parse(localStorage.getItem(STORE_KEY)); if(s) return s; }catch(e){}
+  try{ const s = JSON.parse(localStorage.getItem(storeKey)); if(s) return s; }catch(e){}
   return {onboarded:false, modes:[], ai:{provider:'claude', keys:{}, models:{}}, subjects:[]};
 }
-function save(){ localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+function save(){ try{ localStorage.setItem(storeKey, JSON.stringify(state)); }catch(e){ toast('Speichern fehlgeschlagen: Der Speicher ist voll. Lösche große Dateien oder Fotos.'); } }
 function uid(){ return Math.random().toString(36).slice(2,10); }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function subj(){ return state.subjects.find(s=>s.id===ui.subjectId); }
@@ -756,7 +778,158 @@ function backupModal(){
 function exportData(){ const d={...state,ai:{...state.ai,keys:{}}}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,1)],{type:'application/json'})); a.download='lernpilot-sicherung-'+todayISO()+'.json'; a.click(); }
 async function importData(f){ try{ const d=JSON.parse(await f.text()); d.ai.keys=state.ai.keys; state=d; save(); closeModal(); ui.subjectId=state.subjects[0]?.id; ui.view='home'; render(); toast('Sicherung geladen'); }catch(e){ toast('Datei ungültig'); } }
 
-render();
+/* ---------- Konten und Einmal-Codes (wie bei Tintenheft) ----------
+   Jeder Code gehört zu einem Namen und wird beim ersten Einlösen an dieses Gerät gebunden.
+   Die Prüfung macht die Datenbank in Supabase (Skript: supabase/lernpilot.sql). */
+const VERSION = '1.1';
+const CLOUD = {url:'https://aiqvzuzpzmjltfeiojdw.supabase.co', key:'sb_publishable_EdG3vFJvYNfbPKeupnZX5Q_BYeeZ9cn'};
+const ADMIN = '7d2933dab7c97adbd77e3a66cfc40ab4'; // derselbe Admin-Code wie bei Tintenheft (nur als Prüfsumme)
+const ACC_KEY = 'lernpilot_konten', CUR_KEY = 'lernpilot_aktiv', DEV_KEY = 'lernpilot_geraet';
+const normName = n => String(n||'').normalize('NFC').trim().replace(/\s+/g,' ');
+const idName = n => normName(n).toLowerCase();
+const normCode = c => String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+let currentAcc = null, adminCode = '';
+
+function lsGet(k,f){ try{ const v=JSON.parse(localStorage.getItem(k)); return v??f; }catch(e){ return f; } }
+function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function accounts(){ return lsGet(ACC_KEY,[]).filter(a=>a&&typeof a.name==='string'); }
+function forget(name){ lsSet(ACC_KEY, accounts().filter(x=>idName(x.name)!==idName(name))); }
+function deviceId(){ let id=lsGet(DEV_KEY,''); if(!id){ id=crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2); lsSet(DEV_KEY,id); } return id; }
+async function pbkdf(text){ const enc=new TextEncoder(), k=await crypto.subtle.importKey('raw',enc.encode(text),'PBKDF2',false,['deriveBits']); const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode('tintenheft-zugang'),iterations:150000},k,128); return [...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,'0')).join(''); }
+async function rpc(fn,args){
+  const r=await fetch(CLOUD.url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:CLOUD.key,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  const t=await r.text();
+  if(r.status===404) throw Error('LernPilot ist in Supabase noch nicht eingerichtet (SQL-Skript fehlt)');
+  if(!r.ok) throw Error('Server '+r.status+': '+t.slice(0,120));
+  return JSON.parse(t);
+}
+function ago(t){ if(!t) return 'nie'; const m=Math.round((Date.now()-new Date(t))/60000); if(m<2) return 'gerade eben'; if(m<60) return 'vor '+m+' Min.'; const h=Math.round(m/60); if(h<24) return 'vor '+h+' Std.'; const d=Math.round(h/24); return d<2?'gestern':'vor '+d+' Tagen'; }
+
+/* Aktivität: nur Zahlen, keine Inhalte */
+const EV = {geoeffnet:'geöffnet', fach:'neues Fach', plan:'Lernplan erstellt', lernblock:'Lernblock', pruefen:'Antwort geprüft', quiz:'Quiz', karten:'Karteikarten', chat:'KI-Chat'};
+function track(ev){
+  const a=currentAcc; if(!a||a.admin||!a.code) return;
+  const tasks=state.subjects.flatMap(s=>s.plan?.tasks||[]);
+  rpc('lp_ping',{p_code:a.code,p_device:deviceId(),p_event:ev,p_stats:{version:VERSION,faecher:state.subjects.length,dateien:state.subjects.reduce((n,s)=>n+(s.files||[]).length,0),aufgaben:tasks.length,erledigt:tasks.filter(t=>t.done).length,ki:aiReady()}}).catch(()=>{});
+}
+for(const [fn,ev] of [['createSubject','fach'],['makePlan','plan'],['startTask','lernblock'],['checkAnswer','pruefen'],['startQuiz','quiz'],['startCards','karten'],['sendChat','chat']]){
+  const orig=window[fn]; if(typeof orig!=='function') continue;
+  window[fn]=function(...args){ try{ track(ev); }catch(e){} return orig.apply(this,args); };
+}
+
+function showApp(on){ document.querySelector('.app').hidden=!on; document.getElementById('gate').hidden=on; }
+function enter(a){
+  currentAcc=a; lsSet(CUR_KEY,idName(a.name));
+  storeKey=STORE_KEY+'|konto:'+idName(a.name);
+  // Daten von vor der Anmeldung (ältere Version) ins erste Konto übernehmen
+  const old=localStorage.getItem(STORE_KEY);
+  if(old && !localStorage.getItem(storeKey) && confirm('Auf diesem Gerät gibt es schon LernPilot-Daten von vor der Anmeldung. In das Konto „'+a.name+'“ übernehmen?')){ localStorage.setItem(storeKey,old); localStorage.removeItem(STORE_KEY); }
+  state=load();
+  ui={view: state.onboarded ? (state.subjects[0] ? 'subject' : 'home') : 'onboarding', subjectId: state.subjects[0]?.id, tab:'plan', chat:{}, quiz:null, cards:null, busy:false};
+  showApp(true); render(); track('geoeffnet');
+  if(!a.admin) recheck(a);
+}
+/* Im Hintergrund prüfen, ob der Code noch gilt. Ohne Internet bleibt man angemeldet. */
+async function recheck(a){
+  try{ const r=await rpc('lp_check',{p_code:a.code,p_device:deviceId()});
+    if(r==='ungueltig'||r==='benutzt'){ forget(a.name); lsSet(CUR_KEY,''); showLogin(r==='benutzt'?'Dein Code wurde für ein anderes Gerät freigegeben. Frag Jannis nach einem neuen Code.':'Dein Code gilt nicht mehr. Frag Jannis.'); }
+  }catch(e){}
+}
+function gateMsg(t,bad){ const el=document.getElementById('g_msg'); if(el){ el.textContent=t||''; el.style.color=bad?'var(--bad)':'var(--ink2)'; } }
+function showLogin(note){
+  currentAcc=null; adminCode=''; showApp(false); closeModal();
+  const known=accounts();
+  document.getElementById('gate').innerHTML=`<div class="gate-card">
+    <div class="logo" style="margin:0 0 18px"><span class="mark">L</span>LernPilot</div>
+    <h2>Anmelden</h2>
+    <p class="muted" style="margin-top:0">Gib deinen Namen und deinen Code ein. Jeder Code funktioniert nur auf einem Gerät.</p>
+    ${known.length?`<div class="known">${known.map((a,i)=>`<div class="row"><button class="ghost" onclick="enter(accounts()[${i}])">Weiter als ${esc(a.name)}</button><button class="ghost" title="Auf diesem Gerät abmelden" onclick="logoutKnown(${i})">${ic('x')}</button></div>`).join('')}</div>`:''}
+    <div style="margin-top:14px"><label>Name</label><input id="g_name" autocomplete="name"></div>
+    <div style="margin-top:12px"><label>Code</label><input id="g_code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" onkeydown="if(event.key==='Enter')login()"></div>
+    <div class="row" style="margin-top:18px"><button id="g_go" onclick="login()">Anmelden</button></div>
+    <p id="g_msg" class="hint" style="min-height:1.5em"></p>
+    <p class="hint">Hinweis: Jannis sieht als Betreiber, wann du LernPilot zuletzt benutzt hast, welche Version du hast und wie viele Fächer, Dateien und Aufgaben du angelegt hast. Deine Inhalte sieht er nicht, sie bleiben auf deinem Gerät.</p>
+  </div>`;
+  if(note) gateMsg(note,true);
+}
+function logoutKnown(i){ const a=accounts()[i]; if(a&&confirm('„'+a.name+'“ auf diesem Gerät abmelden? Die Daten bleiben gespeichert. Zum Wiederanmelden reicht derselbe Code auf diesem Gerät.')){ forget(a.name); showLogin(); } }
+const loginText={ungueltig:'Diesen Code gibt es nicht. Prüfe die Schreibweise.',name:'Der Code gehört zu einem anderen Namen. Gib deinen Namen so ein, wie Jannis ihn angelegt hat.',benutzt:'Dieser Code wurde schon auf einem anderen Gerät benutzt. Jeder Code gilt nur für ein Gerät.'};
+async function login(){
+  const name=normName(document.getElementById('g_name').value), code=normCode(document.getElementById('g_code').value);
+  if(!name||!code) return gateMsg('Bitte Name und Code eingeben.',true);
+  const b=document.getElementById('g_go'); b.disabled=true; gateMsg('Prüfe Code …');
+  try{
+    let a=null;
+    if(await pbkdf('admin|'+code)===ADMIN) a={name,admin:true,adminKey:code};
+    else{
+      const r=await rpc('lp_redeem',{p_code:code,p_name:name,p_device:deviceId()});
+      if(r==='ok') a={name,code};
+      else if(r==='ungueltig'){ const l=await rpc('lp_admin_list',{p_admin:code}).catch(()=>null); if(Array.isArray(l)) a={name,admin:true,adminKey:code}; }
+      if(!a) return gateMsg(loginText[r]||'Anmeldung nicht möglich.',true);
+    }
+    const list=accounts().filter(x=>idName(x.name)!==idName(name)); list.push(a); lsSet(ACC_KEY,list); enter(a);
+  }catch(e){ gateMsg('Keine Verbindung zur Code-Datenbank. Prüfe das Internet und versuch es noch einmal. ('+e.message+')',true); }
+  finally{ b.disabled=false; }
+}
+function switchAccount(){ lsSet(CUR_KEY,''); showLogin(); }
+
+/* ---------- Verwaltung (nur Admin; die Datenbank prüft den Code selbst noch einmal) ---------- */
+function adminModal(){
+  adminCode=currentAcc?.adminKey||'';
+  modal(`<h2>Codes verwalten</h2>
+  <div class="row" style="align-items:flex-end;margin-top:6px"><div style="flex:1"><label>Name der Person</label><input id="a_name" onkeydown="if(event.key==='Enter')makeCode()"></div><button id="a_make" onclick="makeCode()">Code erstellen</button></div>
+  <div id="a_new"></div>
+  <h3 style="margin:22px 0 8px">Konten und Aktivität</h3><div id="a_list" class="hint">Lade …</div>
+  <div class="row between" style="margin-top:20px"><button class="ghost" onclick="listCodes()">${ic('refresh')}Aktualisieren</button><button class="ghost" onclick="closeModal()">Schließen</button></div>`);
+  listCodes();
+}
+async function makeCode(){
+  const name=normName(document.getElementById('a_name').value); if(!name) return toast('Bitte einen Namen eingeben');
+  const b=document.getElementById('a_make'); b.disabled=true;
+  try{ const code=await rpc('lp_admin_create',{p_admin:adminCode,p_name:name}); if(!/^[A-Z0-9]{4}-/.test(code)) throw Error(code==='verboten'?'Admin-Code passt nicht zum SQL-Skript':code);
+    const p=document.createElement('div'); p.className='newcode'; p.innerHTML=`<b>${esc(name)}:</b> <code>${code}</code> <button class="ghost" onclick="navigator.clipboard?.writeText('${code}');toast('Kopiert')">Kopieren</button>`;
+    document.getElementById('a_new').prepend(p); document.getElementById('a_name').value=''; toast('Code erstellt. Er wird nur jetzt angezeigt.'); listCodes();
+  }catch(e){ toast('Code konnte nicht erstellt werden: '+e.message); } finally{ b.disabled=false; }
+}
+async function listCodes(){
+  const box=document.getElementById('a_list'); if(!box) return; box.textContent='Lade …';
+  try{
+    const list=await rpc('lp_admin_list',{p_admin:adminCode}); if(!Array.isArray(list)) throw Error('Admin-Code passt nicht zum SQL-Skript');
+    if(!list.length){ box.textContent='Noch keine Codes.'; return; }
+    const week=list.filter(c=>c.zuletzt&&Date.now()-new Date(c.zuletzt)<7*864e5).length;
+    box.innerHTML=`<p><b>${list.length} Konten · ${list.filter(c=>c.benutzt).length} eingelöst · ${week} in den letzten 7 Tagen aktiv</b></p>`+list.map(c=>{
+      const online=c.zuletzt&&Date.now()-new Date(c.zuletzt)<10*60e3, st=c.stats||{}, z=c.zaehler||{};
+      return `<details class="acc"><summary><span class="led ${online?'on':''}"></span>${esc(c.name)} · ${c.benutzt?'zuletzt aktiv '+ago(c.zuletzt):'Code noch nicht eingelöst'}</summary>
+      <p>Code erstellt: ${new Date(c.erstellt).toLocaleDateString('de-DE')}${c.benutzt&&c.am?' · eingelöst: '+new Date(c.am).toLocaleString('de-DE'):''}</p>
+      ${c.version?`<p>Version ${esc(c.version)} · ${st.faecher??0} Fächer · ${st.dateien??0} Dateien · ${st.erledigt??0} von ${st.aufgaben??0} Aufgaben erledigt · KI ${st.ki?'verbunden':'nicht verbunden'}</p>
+      <p>Insgesamt: ${Object.keys(EV).filter(k=>z[k]).map(k=>z[k]+'× '+EV[k]).join(', ')||'noch keine Aktionen'}</p>
+      ${(c.verlauf||[]).length?`<p style="margin-bottom:2px">Letzte Aktionen:</p><ul>${c.verlauf.map(v=>`<li>${new Date(v.t).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})} · ${esc(EV[v.e]||v.e)}</li>`).join('')}</ul>`:''}`:''}
+      <div class="row">${c.benutzt?`<button class="ghost" onclick="resetCode(${c.id},'${esc(c.name).replace(/'/g,'&#39;')}')">Für neues Gerät freigeben</button>`:''}<button class="danger" onclick="deleteCode(${c.id},'${esc(c.name).replace(/'/g,'&#39;')}')">Löschen</button></div></details>`;
+    }).join('');
+  }catch(e){ box.textContent='Liste nicht verfügbar: '+e.message+'. (Ist das Supabase-Projekt pausiert? Dann im Supabase-Dashboard „Restore“ drücken.)'; }
+}
+async function resetCode(id,name){ if(confirm('Code von „'+name+'“ freigeben? Das bisherige Gerät verliert den Zugang, der Code kann dann auf einem neuen Gerät eingelöst werden.')){ await rpc('lp_admin_reset',{p_admin:adminCode,p_id:id}).catch(e=>toast(e.message)); listCodes(); } }
+async function deleteCode(id,name){ if(confirm('Code von „'+name+'“ löschen? Die Person verliert den Zugang.')){ await rpc('lp_admin_delete',{p_admin:adminCode,p_id:id}).catch(e=>toast(e.message)); listCodes(); } }
+
+ICONS.user='<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>';
+ICONS.key='<circle cx="8" cy="15" r="4"/><path d="m11 12 8.5-8.5M16 7l2.5 2.5M14 9l2 2"/>';
+/* Konto-Bereich in der Seitenleiste */
+const _renderAside=renderAside;
+renderAside=function(){
+  _renderAside();
+  const b=document.querySelector('#aside .aside-bottom'); if(!b||!currentAcc) return;
+  b.insertAdjacentHTML('beforeend',`${currentAcc.admin?`<div class="navitem" onclick="adminModal()">${ic('key')}Codes verwalten</div>`:''}<div class="navitem" onclick="switchAccount()" title="Konto wechseln">${ic('user')}<span class="accname">${esc(currentAcc.name)}</span><span class="count">Wechseln</span></div>`);
+};
+
+/* Start: direkt ins zuletzt benutzte Konto (oder ins einzige Konto auf dem Gerät) */
+function gate(){
+  try{ navigator.storage?.persist?.(); }catch(e){}
+  const cur=lsGet(CUR_KEY,''), list=accounts(), a=list.find(x=>idName(x.name)===cur)||(list.length===1?list[0]:null);
+  if(a) enter(a); else showLogin();
+}
+gate();
+if('serviceWorker' in navigator && location.protocol==='https:') navigator.serviceWorker.register('sw.js').catch(()=>{});
+
 </script>
 </body>
 </html>
