@@ -781,7 +781,7 @@ async function importData(f){ try{ const d=JSON.parse(await f.text()); d.ai.keys
 /* ---------- Konten und Einmal-Codes (wie bei Tintenheft) ----------
    Jeder Code gehört zu einem Namen und wird beim ersten Einlösen an dieses Gerät gebunden.
    Die Prüfung macht die Datenbank in Supabase (Skript: supabase/lernpilot.sql). */
-const VERSION = '1.1';
+const VERSION = '1.2';
 const CLOUD = {url:'https://aiqvzuzpzmjltfeiojdw.supabase.co', key:'sb_publishable_EdG3vFJvYNfbPKeupnZX5Q_BYeeZ9cn'};
 const ADMIN = '7d2933dab7c97adbd77e3a66cfc40ab4'; // derselbe Admin-Code wie bei Tintenheft (nur als Prüfsumme)
 const ACC_KEY = 'lernpilot_konten', CUR_KEY = 'lernpilot_aktiv', DEV_KEY = 'lernpilot_geraet';
@@ -825,6 +825,7 @@ function enter(a){
   const old=localStorage.getItem(STORE_KEY);
   if(old && !localStorage.getItem(storeKey) && confirm('Auf diesem Gerät gibt es schon LernPilot-Daten von vor der Anmeldung. In das Konto „'+a.name+'“ übernehmen?')){ localStorage.setItem(storeKey,old); localStorage.removeItem(STORE_KEY); }
   state=load();
+  if(!state.ai.freeSet){ if(!Object.values(state.ai.keys||{}).some(Boolean)) state.ai.provider='gratis'; state.ai.freeSet=true; save(); }
   ui={view: state.onboarded ? (state.subjects[0] ? 'subject' : 'home') : 'onboarding', subjectId: state.subjects[0]?.id, tab:'plan', chat:{}, quiz:null, cards:null, busy:false};
   showApp(true); render(); track('geoeffnet');
   if(!a.admin) recheck(a);
@@ -919,6 +920,43 @@ renderAside=function(){
   _renderAside();
   const b=document.querySelector('#aside .aside-bottom'); if(!b||!currentAcc) return;
   b.insertAdjacentHTML('beforeend',`${currentAcc.admin?`<div class="navitem" onclick="adminModal()">${ic('key')}Codes verwalten</div>`:''}<div class="navitem" onclick="switchAccount()" title="Konto wechseln">${ic('user')}<span class="accname">${esc(currentAcc.name)}</span><span class="count">Wechseln</span></div>`);
+};
+
+/* ---------- Kostenlose KI (wie die Bild-KI bei Tintenheft) ----------
+   Läuft über die Supabase-Funktion "lernpilot-ki". Die ruft Google Gemini mit Jannis' Gratis-Schlüssel auf,
+   der Schlüssel bleibt geheim in Supabase. Nur angemeldete Konten, mit Tageslimit. */
+{
+  const others={...PROVIDERS}; for(const k in PROVIDERS) delete PROVIDERS[k];
+  Object.assign(PROVIDERS,{gratis:{name:'LernPilot-KI', by:'Kostenlos', model:'gemini', keyUrl:''}},others);
+}
+document.head.insertAdjacentHTML('beforeend','<style>.providers{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}</style>');
+const freeOk=()=>!!(currentAcc&&(currentAcc.code||currentAcc.adminKey));
+const KI_FEHLER={ungueltig:'Dein Konto ist für die KI nicht freigegeben. Melde dich neu an.',limit:'Heute hast du die kostenlose KI schon oft benutzt. Morgen geht es wieder.','limit-google':'Die kostenlose KI ist gerade ausgelastet. Versuch es in einer Minute noch einmal.','kein-schluessel':'Der KI-Schlüssel fehlt in Supabase (Secret GEMINI_API_KEY).',datenbank:'Die KI-Datenbank ist noch nicht eingerichtet (SQL-Skript ausführen).'};
+async function askFree(system,messages,maxTokens=4000){
+  if(!freeOk()) throw new Error('Die kostenlose KI geht nur mit einem Konto.');
+  const a=currentAcc, ac=new AbortController(), tm=setTimeout(()=>ac.abort(),90000);
+  try{
+    const r=await fetch(CLOUD.url+'/functions/v1/lernpilot-ki',{method:'POST',signal:ac.signal,headers:{apikey:CLOUD.key,'content-type':'application/json'},
+      body:JSON.stringify({code:a.code||'',device:deviceId(),admin:a.admin?a.adminKey:'',system,messages,maxTokens})});
+    let j; try{ j=await r.json(); }catch(e){ throw new Error(r.status===404?'Die kostenlose KI ist in Supabase noch nicht eingerichtet.':'Server '+r.status); }
+    if(r.status===401) throw new Error('In Supabase bei der Funktion „lernpilot-ki“ „Verify JWT“ ausschalten.');
+    if(j.fehler) throw new Error(KI_FEHLER[j.fehler]||('KI-Fehler: '+j.fehler+(j.info?' ('+j.info+')':'')));
+    return j.text||'';
+  }catch(e){ if(e.name==='AbortError') throw new Error('Die KI hat zu lange gebraucht. Versuch es noch einmal.'); throw e; }
+  finally{ clearTimeout(tm); }
+}
+const _askAI=askAI, _aiReady=aiReady, _aiModal=aiModal, _saveAI=saveAI;
+askAI=function(system,messages,maxTokens){ return state.ai.provider==='gratis'?askFree(system,messages,maxTokens):_askAI(system,messages,maxTokens); };
+aiReady=function(){ return state.ai.provider==='gratis'?freeOk():_aiReady(); };
+saveAI=function(){ if(state.ai.provider==='gratis') return save(); return _saveAI(); };
+aiModal=function(){
+  _aiModal();
+  if(state.ai.provider!=='gratis') return;
+  const k=document.getElementById('ai_key'); if(!k) return;
+  k.parentElement.innerHTML=`<div class="callout" style="margin:0"><b>Kostenlos und ohne Schlüssel.</b> Die LernPilot-KI läuft über Google Gemini mit dem Gratis-Kontingent und ist für alle Konten frei. Pro Tag sind etwa 100 Anfragen möglich. Schick keine privaten Daten mit, denn Google darf Anfragen im Gratis-Kontingent zur Verbesserung nutzen.</div>`;
+  document.getElementById('ai_model')?.parentElement.remove();
+  const intro=document.querySelector('.modal p.muted'); if(intro) intro.textContent='Wähle deine KI. Die LernPilot-KI ist kostenlos, für die anderen brauchst du einen eigenen API-Schlüssel.';
+  document.querySelector('.modal .danger')?.remove();
 };
 
 /* Start: direkt ins zuletzt benutzte Konto (oder ins einzige Konto auf dem Gerät) */

@@ -18,3 +18,14 @@ du Codes für andere, siehst ihre Aktivität und kannst einen Code für ein neue
 
 Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“. LernPilot startet dann mit eigenem Icon
 im Vollbild und funktioniert auch ohne Internet (KI-Funktionen brauchen Internet).
+
+## Kostenlose KI (LernPilot-KI)
+
+Wie die Bild-KI bei Tintenheft: Die App fragt eine Supabase-Funktion, die Google Gemini mit dem
+Gratis-Kontingent aufruft. Der Schlüssel (Secret `GEMINI_API_KEY`) bleibt geheim in Supabase.
+Nur angemeldete Konten dürfen sie benutzen, höchstens 100 Anfragen pro Konto und Tag.
+
+**Einmalig einrichten:** In Supabase „Edge Functions“ → „Deploy a new function“ → „Via Editor“,
+Name `lernpilot-ki`, Inhalt von [`supabase/functions/lernpilot-ki/index.ts`](supabase/functions/lernpilot-ki/index.ts)
+einfügen und deployen. Danach in den Einstellungen der Funktion „Verify JWT“ ausschalten.
+Das Secret `GEMINI_API_KEY` gibt es schon von Tintenheft. Das SQL-Skript muss (erneut) ausgeführt sein.

@@ -132,3 +132,33 @@ grant execute on function public.lp_redeem(text,text,text), public.lp_check(text
 -- Admin-Code festlegen: DEIN-ADMIN-CODE ersetzen (Groß-/Kleinschreibung und Bindestriche sind egal)
 insert into public.lp_settings(id, admin_hash) values (1, public.lp_hash('DEIN-ADMIN-CODE'))
   on conflict (id) do update set admin_hash = excluded.admin_hash;
+
+-- ===== Kostenlose KI (Teil 2): Zähler pro Konto und Tag =====
+-- Wird nur von der Edge Function "lernpilot-ki" aufgerufen (mit dem geheimen Service-Schlüssel).
+create table if not exists public.lp_ki (
+  tag date not null default current_date,
+  wer text not null,
+  n int not null default 0,
+  primary key (tag, wer)
+);
+alter table public.lp_ki enable row level security;
+revoke all on public.lp_ki from anon, authenticated;
+
+-- ok | ungueltig | limit
+create or replace function public.lp_ki_use(p_code text, p_device text, p_admin text, p_limit int) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare w text; c int;
+begin
+  if coalesce(p_admin,'') <> '' and public.lp_is_admin(p_admin) then w := 'admin';
+  else
+    select code_hash into w from public.lp_codes where code_hash = public.lp_hash(p_code) and device = p_device;
+    if w is null then return 'ungueltig'; end if;
+  end if;
+  insert into public.lp_ki(tag, wer, n) values (current_date, w, 1)
+    on conflict (tag, wer) do update set n = public.lp_ki.n + 1 returning n into c;
+  if w <> 'admin' and c > p_limit then return 'limit'; end if;
+  delete from public.lp_ki where tag < current_date - 7;
+  return 'ok';
+end $$;
+revoke execute on function public.lp_ki_use(text,text,text,int) from public, anon, authenticated;
+grant execute on function public.lp_ki_use(text,text,text,int) to service_role;
