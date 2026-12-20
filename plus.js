@@ -104,7 +104,7 @@ function weekMinutes(){ const a=act(), w=weekStart(); let m=0; for(let i=0;i<7;i
 /* Abgehakte Aufgaben zählen mit ihrer Lernzeit. Erkannt wird das beim Speichern, egal welcher Knopf abgehakt hat. */
 let doneSnap=null, snapKey=null;
 function snapDone(){ const m=new Map(); state.subjects.forEach(s=>allTasks(s).forEach(t=>m.set(s.id+'|'+t.id,{done:!!t.done,min:+t.minutes||0}))); return m; }
-const _save=save;
+const P_save=save;
 save=function(){
   try{
     if(snapKey!==storeKey||!doneSnap){ doneSnap=snapDone(); snapKey=storeKey; }
@@ -115,7 +115,7 @@ save=function(){
       doneSnap=now;
     }
   }catch(e){}
-  return _save();
+  return P_save();
 };
 
 /* ---------- 3 Ergebnisse und Bereitschaft ---------- */
@@ -184,9 +184,9 @@ function catchUp(){
 }
 
 /* ---------- 2 Probearbeit: Fehler werden Extra-Blöcke ---------- */
-const _checkAnswer=checkAnswer;
+const P_checkAnswer=checkAnswer;
 checkAnswer=async function(){
-  const b=ui.block; await _checkAnswer.apply(this,arguments);
+  const b=ui.block; await P_checkAnswer.apply(this,arguments);
   if(!b||ui.block!==b||!b.feedback) return;
   const s=subj(); const topic=b.task.topic||b.task.title;
   if(b.task.type!=='probe'){ return; }
@@ -205,11 +205,11 @@ checkAnswer=async function(){
 };
 
 /* Ergebnisse aus Lernblöcken */
-const _blockDone=blockDone, _blockAgain=blockAgain;
-blockDone=function(){ const b=ui.block; if(b){ record(subj(),b.task.topic||b.task.title,b.solo?1:.85); if(!allTasks(subj()).some(t=>t.id===b.task.id)) logAct(+b.task.minutes||10); } return _blockDone.apply(this,arguments); };
-blockAgain=function(){ const b=ui.block; if(b) record(subj(),b.task.topic||b.task.title,.3); return _blockAgain.apply(this,arguments); };
-const _answerQuiz=answerQuiz;
-answerQuiz=function(k){ const q=ui.quiz; if(q&&q.qs&&q.answered==null){ record(subj(),q.topic,k===q.qs[q.i].correct?1:0); if(q.i===q.qs.length-1) logAct(ui.activeTask?0:5); } return _answerQuiz.apply(this,arguments); };
+const P_blockDone=blockDone, P_blockAgain=blockAgain;
+blockDone=function(){ const b=ui.block; if(b){ record(subj(),b.task.topic||b.task.title,b.solo?1:.85); if(!allTasks(subj()).some(t=>t.id===b.task.id)) logAct(+b.task.minutes||10); } return P_blockDone.apply(this,arguments); };
+blockAgain=function(){ const b=ui.block; if(b) record(subj(),b.task.topic||b.task.title,.3); return P_blockAgain.apply(this,arguments); };
+const P_answerQuiz=answerQuiz;
+answerQuiz=function(k){ const q=ui.quiz; if(q&&q.qs&&q.answered==null){ record(subj(),q.topic,k===q.qs[q.i].correct?1:0); if(q.i===q.qs.length-1) logAct(ui.activeTask?0:5); } return P_answerQuiz.apply(this,arguments); };
 
 /* ---------- 4 Karteikarten 1 bis 5 mit Wiederholung in Abständen ---------- */
 const INTERVAL={1:0,2:1,3:2,4:4,5:8};
@@ -220,9 +220,9 @@ function addToDeck(s,cards,topic){
   return n;
 }
 function dueCards(s){ const t=todayISO(); return deck(s).filter(c=>c.due<=t); }
-const _startCards=startCards;
+const P_startCards=startCards;
 startCards=async function(topic){
-  clearPlus(); await _startCards.apply(this,arguments);
+  clearPlus(); await P_startCards.apply(this,arguments);
   const s=subj(); if(ui.cards?.cards?.length){ ui.cards.cards.forEach(c=>c.topic=topic||''); addToDeck(s,ui.cards.cards,topic); ui.cards.topic=topic||''; save(); }
 };
 function startDue(){
@@ -279,9 +279,9 @@ function speakCard(side){ const s=subj(), c=ui.cards?.cards?.[ui.cards.i]; if(!c
 
 /* ---------- 7 Tipp-Leiter im Chat ---------- */
 let chatting=false;
-const _tutorSystem=tutorSystem;
+const P_tutorSystem=tutorSystem;
 tutorSystem=function(s){
-  let t=_tutorSystem.apply(this,arguments);
+  let t=P_tutorSystem.apply(this,arguments);
   if(chatting&&state.hintLadder!==false) t=t.replace('=== UNTERRICHTSMATERIAL ===',`TIPP-LEITER (wichtig): Wenn der Schüler eine Aufgabe oder Übung gelöst haben will, verrate die Lösung nicht sofort. Gehe in Stufen vor:
 Stufe 1: eine Rückfrage oder ein Denkanstoß, was er schon weiß.
 Stufe 2 (wenn er „nächster Tipp“ schreibt oder nicht weiterkommt): ein konkreter Hinweis auf den nächsten Schritt.
@@ -292,8 +292,8 @@ Beende jede Tipp-Antwort mit einer kurzen Frage, die ihn selbst weitermachen lä
 === UNTERRICHTSMATERIAL ===`);
   return t;
 };
-const _sendChat=sendChat;
-sendChat=async function(){ chatting=true; const p=_sendChat.apply(this,arguments); chatting=false; return p; };
+const P_sendChat=sendChat;
+sendChat=async function(){ chatting=true; const p=P_sendChat.apply(this,arguments); chatting=false; return p; };
 function toggleLadder(){ state.hintLadder=state.hintLadder===false; save(); render(); }
 
 /* ---------- 8 Zuordnen-Spiel ---------- */
@@ -514,35 +514,35 @@ function drawTimer(){
 /* ---------- Ansichten erweitern ---------- */
 function clearPlus(){ ui.match=null; ui.cloze=null; ui.vocab=null; clearInterval(matchTick); }
 for(const fn of ['openBlock','startQuiz']){ const o=window[fn]; window[fn]=function(){ clearPlus(); return o.apply(this,arguments); }; }
-const _openSubject=openSubject; openSubject=function(){ clearPlus(); return _openSubject.apply(this,arguments); };
-const _finishActiveTask=finishActiveTask; finishActiveTask=function(){ clearPlus(); return _finishActiveTask.apply(this,arguments); };
-const _startTask=startTask;
+const P_openSubject=openSubject; openSubject=function(){ clearPlus(); return P_openSubject.apply(this,arguments); };
+const P_finishActiveTask=finishActiveTask; finishActiveTask=function(){ clearPlus(); return P_finishActiveTask.apply(this,arguments); };
+const P_startTask=startTask;
 startTask=function(sid,tid){
   const s=state.subjects.find(x=>x.id===sid); const t=allTasks(s||{}).find(x=>x.id===tid);
   if(t&&(t.type==='lueckentext'||t.type==='zuordnen')){
     ui.view='subject'; ui.subjectId=sid; ui.tab='lernen'; ui.activeTask=tid; ui.block=null; ui.quiz=null; ui.cards=null;
     return t.type==='lueckentext'?startCloze(t.topic||t.title):startMatch(t.topic||t.title);
   }
-  return _startTask.apply(this,arguments);
+  return P_startTask.apply(this,arguments);
 };
 
-const _taskRow=taskRow;
+const P_taskRow=taskRow;
 taskRow=function(s,t,showSubj){
-  let h=_taskRow.apply(this,arguments);
+  let h=P_taskRow.apply(this,arguments);
   const tags=(t.extra==='probe'?'<span class="tag" style="background:var(--bad-soft);color:var(--bad)">aus der Probearbeit</span> ':'')+(t.moved&&!t.done?'<span class="tag">nachgeholt</span> ':'');
   return tags?h.replace('<span class="meta">','<span class="meta">'+tags):h;
 };
 
-const _tabPlan=tabPlan;
+const P_tabPlan=tabPlan;
 tabPlan=function(s){
-  const h=_tabPlan.apply(this,arguments); if(!s.plan) return h;
+  const h=P_tabPlan.apply(this,arguments); if(!s.plan) return h;
   const bar=`<div class="toolbar"><button class="ghost small" onclick="calModal()">${ic('calendar')}In den Kalender</button><button class="ghost small" onclick="showSheet()">${ic('print')}Lernzettel zum Ausdrucken</button><button class="ghost small" onclick="timerModal()">${ic('clock')}Lerntimer</button></div>`;
   return readyCard(s)+bar+h;
 };
 
-const _tabLernen=tabLernen;
+const P_tabLernen=tabLernen;
 tabLernen=function(s){
-  let h=_tabLernen.apply(this,arguments);
+  let h=P_tabLernen.apply(this,arguments);
   const due=dueCards(s).length;
   const extra=`<button class="ghost" onclick="startCloze()">${ic('gap')}Lückentext</button>
       <button class="ghost" onclick="startMatch()">${ic('pairs')}Zuordnen</button>
@@ -564,9 +564,9 @@ tabLernen=function(s){
   return h;
 };
 
-const _viewHome=viewHome;
+const P_viewHome=viewHome;
 viewHome=function(){
-  let h=_viewHome.apply(this,arguments); if(!state.subjects.length) return h;
+  let h=P_viewHome.apply(this,arguments); if(!state.subjects.length) return h;
   const st=streak(), wm=weekMinutes(), goal=state.weekGoal||120, a=act(), w=weekStart();
   const days=['Mo','Di','Mi','Do','Fr','Sa','So'].map((n,i)=>{ const d=addDays(w,i); const on=a[d]&&(a[d].n>0||a[d].m>0); return `<span class="${on?'on':''}" title="${fmtDate(d)}">${n}</span>`; }).join('');
   const ready=state.subjects.filter(s=>s.examDate&&daysUntil(s.examDate)>=0).map(s=>{ const R=readiness(s); return `<div class="ready" style="cursor:pointer" onclick="openSubject('${s.id}')"><span><span class="sq" style="background:${s.color};display:inline-block;margin-right:7px"></span>${esc(s.name)}</span><div class="bar"><div style="width:${Math.round((R.all||0)*100)}%;background:${readyColor(R.all||0)}"></div></div><span class="sub" style="text-align:right">${R.enough?'Note '+gradeOf(R.all):'–'}</span></div>`; }).join('');
@@ -586,10 +586,10 @@ function goalModal(){
 }
 
 /* Nach dem Zeichnen: Vorlesen, Sprechen, Tipp-Knöpfe */
-const _renderMain=renderMain;
+const P_renderMain=renderMain;
 renderMain=function(){
   if(!renderMain._busy){ renderMain._busy=true; try{ catchUp(); }finally{ renderMain._busy=false; } }
-  const r=_renderMain.apply(this,arguments);
+  const r=P_renderMain.apply(this,arguments);
   try{ decorate(); }catch(e){ console.warn(e); }
   return r;
 };
@@ -607,6 +607,6 @@ function decorate(){
 }
 
 /* Beim Wechsel des Kontos den Stand für Serie und Wochenziel neu merken */
-const _enter=enter; enter=function(){ doneSnap=null; timer&&stopTimer(); const r=_enter.apply(this,arguments); try{ doneSnap=snapDone(); snapKey=storeKey; }catch(e){} return r; };
+const P_enter=enter; enter=function(){ doneSnap=null; timer&&stopTimer(); const r=P_enter.apply(this,arguments); try{ doneSnap=snapDone(); snapKey=storeKey; }catch(e){} return r; };
 try{ doneSnap=snapDone(); snapKey=storeKey; }catch(e){}
 if(!document.querySelector('.app').hidden) render();
