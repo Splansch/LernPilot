@@ -205,6 +205,24 @@ table.bs-sheet td:first-child{font-weight:500;white-space:nowrap}
 table.bs-sheet td.grp{background:var(--accent-soft);font-weight:600;color:var(--accent-dark);padding:7px 14px;font-size:13px}
 @media(hover:none){.opt:hover{background:#fff}.opt.right:hover{background:var(--ok-soft)}.opt.wrong:hover{background:var(--bad-soft)}}
 .accname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
+
+/* ---------- Passende Größe für jedes Fenster ----------
+   Auf großen Bildschirmen wird alles gleichmäßig größer (Schrift, Abstände, Knöpfe) und der Inhalt breiter. */
+:root{--z:1}
+@media (min-width:1440px){:root{--z:1.1}}
+@media (min-width:1680px){:root{--z:1.2}}
+@media (min-width:1920px){:root{--z:1.3}}
+@media (min-width:2240px){:root{--z:1.45}}
+@media (min-width:2560px){:root{--z:1.6}}
+@media (min-width:3200px){:root{--z:1.85}}
+@media (min-width:3800px){:root{--z:2.1}}
+body{zoom:var(--z)}
+.app{min-height:calc(100vh / var(--z))}
+aside{height:calc(100vh / var(--z))}
+#gate{min-height:calc(100vh / var(--z))}
+.modal{max-height:calc(90vh / var(--z))}
+main{max-width:1240px;margin:0 auto}
+@media (min-width:1440px){main{padding-left:56px;padding-right:56px}}
 </style>
 </head>
 <body>
@@ -1149,6 +1167,7 @@ document.head.insertAdjacentHTML('beforeend','<style>.setrow{display:flex;justif
 /* ---------- Versionen und Neuigkeiten ----------
    Neue Version: oben in CHANGES einen Eintrag ergänzen. Die erste Zeile ist die aktuelle Version. */
 const CHANGES=[
+  {v:'1.5.3', d:'20.12.2026', neu:['Passende Größe auf jedem Bildschirm: Auf großen Monitoren und in großen Fenstern werden Schrift, Knöpfe und Inhalt automatisch größer und breiter.']},
   {v:'1.5.2', d:'20.12.2026', neu:['Deine Sachen bleiben nur in deinem Konto. Daten von früher werden nicht mehr in fremde Konten übernommen.','Gespeichert wird bei jeder Änderung und zusätzlich jede Minute.','Für Jannis: eigener Bereich „Vorschläge“ in den Einstellungen, mit dem Namen des Kontos bei jedem Vorschlag. Eine Zahl zeigt, wie viele neue Vorschläge da sind.']},
   {v:'1.5.1', d:'20.12.2026', neu:['Englisch-Grammatik erscheint nur noch, wenn du selbst ein Fach Englisch angelegt hast, dann als Tab „Grammatik“ im Fach.']},
   {v:'1.5', d:'20.12.2026', neu:['Deine Sachen sind jetzt in deinem Konto gespeichert, verschlüsselt. Jeder sieht nach dem Anmelden nur seine eigenen Fächer, Pläne und Spielstände, auch nach dem Neuinstallieren oder auf einem neuen Gerät.','Abmelden: Unter „Einstellungen“ → „Abmelden“ verschwinden deine Sachen von einem geteilten Gerät. Zum Wiederanmelden brauchst du deinen Code.','Dunkler Modus: Unter „Einstellungen“ → „Darstellung“ zwischen Hell, Dunkel und Automatisch wechseln.']},
