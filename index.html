@@ -841,9 +841,9 @@ function showApp(on){ document.querySelector('.app').hidden=!on; document.getEle
 function enter(a){
   currentAcc=a; lsSet(CUR_KEY,idName(a.name));
   storeKey=STORE_KEY+'|konto:'+idName(a.name);
-  // Daten von vor der Anmeldung (ältere Version) ins erste Konto übernehmen
+  // Daten von vor der Anmeldung (ältere Version) gehören Jannis: nur ins Admin-Konto übernehmen, nie in fremde Konten
   const old=localStorage.getItem(STORE_KEY);
-  if(old && !localStorage.getItem(storeKey) && confirm('Auf diesem Gerät gibt es schon LernPilot-Daten von vor der Anmeldung. In das Konto „'+a.name+'“ übernehmen?')){ localStorage.setItem(storeKey,old); localStorage.removeItem(STORE_KEY); }
+  if(old && a.admin && !localStorage.getItem(storeKey) && confirm('Auf diesem Gerät gibt es schon LernPilot-Daten von vor der Anmeldung. In das Konto „'+a.name+'“ übernehmen?')){ localStorage.setItem(storeKey,old); localStorage.removeItem(STORE_KEY); }
   state=load();
   if(!state.ai.freeSet){ if(!Object.values(state.ai.keys||{}).some(Boolean)) state.ai.provider='gratis'; state.ai.freeSet=true; save(); }
   ui={view: state.onboarded ? (state.subjects[0] ? 'subject' : 'home') : 'onboarding', subjectId: state.subjects[0]?.id, tab:'plan', chat:{}, quiz:null, cards:null, busy:false};
@@ -1149,6 +1149,7 @@ document.head.insertAdjacentHTML('beforeend','<style>.setrow{display:flex;justif
 /* ---------- Versionen und Neuigkeiten ----------
    Neue Version: oben in CHANGES einen Eintrag ergänzen. Die erste Zeile ist die aktuelle Version. */
 const CHANGES=[
+  {v:'1.5.2', d:'20.12.2026', neu:['Deine Sachen bleiben nur in deinem Konto. Daten von früher werden nicht mehr in fremde Konten übernommen.','Gespeichert wird bei jeder Änderung und zusätzlich jede Minute.','Für Jannis: eigener Bereich „Vorschläge“ in den Einstellungen, mit dem Namen des Kontos bei jedem Vorschlag. Eine Zahl zeigt, wie viele neue Vorschläge da sind.']},
   {v:'1.5.1', d:'20.12.2026', neu:['Englisch-Grammatik erscheint nur noch, wenn du selbst ein Fach Englisch angelegt hast, dann als Tab „Grammatik“ im Fach.']},
   {v:'1.5', d:'20.12.2026', neu:['Deine Sachen sind jetzt in deinem Konto gespeichert, verschlüsselt. Jeder sieht nach dem Anmelden nur seine eigenen Fächer, Pläne und Spielstände, auch nach dem Neuinstallieren oder auf einem neuen Gerät.','Abmelden: Unter „Einstellungen“ → „Abmelden“ verschwinden deine Sachen von einem geteilten Gerät. Zum Wiederanmelden brauchst du deinen Code.','Dunkler Modus: Unter „Einstellungen“ → „Darstellung“ zwischen Hell, Dunkel und Automatisch wechseln.']},
   {v:'1.4', d:'20.12.2026', neu:['Backshift-Spiel für Englisch (Reported Speech): Im Fach Englisch gibt es den Tab „Grammatik“ mit Übungsrunden, Merkzettel und Abschlussrunde.','Verpasste Aufgaben rücken automatisch auf die nächsten Lerntage.','Fehler aus der Probearbeit kommen als Extra-Blöcke in deinen Lernplan.','„Wie bereit bist du?“: Bereitschaft pro Thema mit grober Notenprognose im Lernplan und in der Übersicht.','Karteikarten bewertest du jetzt von 1 bis 5. Unsichere Karten kommen früher wieder, unter „Fällige Karten“.','Antworten einsprechen statt tippen, und KI-Antworten, Korrekturen und Karten vorlesen lassen.','Im KI-Chat gibt es erst Tipps und die Lösung erst, wenn du danach fragst (abschaltbar).','Neu unter „Lernen“: Lückentext und Zuordnen-Spiel auf Zeit.','Lerntimer mit Pausen, Lern-Serie und Wochenziel in der Übersicht.','Vokabeln vom Foto der Buchseite werden zu Karteikarten.','Lernzettel zum Ausdrucken oder als PDF, und alle Lerntermine als Kalenderdatei mit Erinnerung.']},
@@ -1220,7 +1221,7 @@ async function listFeedback(){
   const box=document.getElementById('a_fb'); if(!box) return;
   try{ const list=await rpc('lp_admin_feedback',{p_admin:adminCode}); if(!Array.isArray(list)) throw Error('Admin-Code passt nicht zum SQL-Skript');
     if(!list.length){ box.textContent='Noch keine Vorschläge.'; return; }
-    box.innerHTML=list.map(f=>`<div class="fbitem ${f.erledigt?'done':''}"><div class="row between"><b>${esc(f.art)} · ${esc(f.name)}</b><span class="hint">${new Date(f.am).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})}${f.version?' · v'+esc(f.version):''}</span></div>
+    box.innerHTML=list.map(f=>`<div class="fbitem ${f.erledigt?'done':''}"><div class="row between"><span><span class="fbwho">${ic('user')}${esc(f.name)}</span> <span class="fbart">${esc(f.art)}</span></span><span class="hint">${new Date(f.am).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})}${f.version?' · v'+esc(f.version):''}</span></div>
       <p>${esc(f.text).replace(/\n/g,'<br>')}</p><div class="row"><button class="ghost small" onclick="fbSet(${f.id},${!f.erledigt})">${f.erledigt?'Wieder öffnen':ic('check')+'Erledigt'}</button><button class="danger small" onclick="fbDel(${f.id})">Löschen</button></div></div>`).join('');
   }catch(e){ box.textContent='Vorschläge nicht verfügbar: '+e.message+' (SQL-Skript erneut ausführen?)'; }
 }
@@ -1237,7 +1238,7 @@ renderAside=function(){
 };
 const _enter=enter;
 enter=function(a){ _enter(a); newsFor(a.name); };
-document.head.insertAdjacentHTML('beforeend','<style>.vbadge{font-family:var(--sans);font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent-dark);border:none;margin-left:2px}.vbadge:hover{background:var(--accent);color:#fff}.chg{padding:10px 0;border-top:1px solid var(--line2)}.chg:first-of-type{border-top:none}.chg ul{margin:6px 0 0;padding-left:20px;color:var(--ink2)}.chg li{margin:3px 0}.updbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.2);animation:updin .35s cubic-bezier(.2,.8,.2,1)}.updbar .ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}@keyframes updin{from{opacity:0;transform:translate(-50%,12px)}}.fbitem{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;background:#fff}.fbitem p{margin:6px 0;color:var(--ink2);font-size:13.5px}.fbitem.done{opacity:.55}.fbkind label{gap:6px}</style>');
+document.head.insertAdjacentHTML('beforeend','<style>.vbadge{font-family:var(--sans);font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent-dark);border:none;margin-left:2px}.vbadge:hover{background:var(--accent);color:#fff}.chg{padding:10px 0;border-top:1px solid var(--line2)}.chg:first-of-type{border-top:none}.chg ul{margin:6px 0 0;padding-left:20px;color:var(--ink2)}.chg li{margin:3px 0}.updbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.2);animation:updin .35s cubic-bezier(.2,.8,.2,1)}.updbar .ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}@keyframes updin{from{opacity:0;transform:translate(-50%,12px)}}.fbitem{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;background:#fff}.fbitem p{margin:6px 0;color:var(--ink2);font-size:13.5px}.fbitem.done{opacity:.55}.fbwho{font-weight:600;display:inline-flex;align-items:center;gap:6px;color:var(--ink);font-size:14.5px}.fbbadge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:#c2562f;color:#fff;font-size:12px;font-weight:600;display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}.setbtn .fbbadge{margin-right:8px}.setbtn .fbbadge+.chev{margin-left:0}.fbart{font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent-dark);margin-left:6px}.fbkind label{gap:6px}</style>');
 
 /* ---------- Daten pro Konto in der Cloud (verschlüsselt) ----------
    Alles, was in einem Konto steht, wird verschlüsselt in Supabase gespeichert. Der Schlüssel entsteht
@@ -1360,6 +1361,55 @@ renderAside=function(){
 document.head.insertAdjacentHTML('beforeend','<style>#cloudinfo .led{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c9c5ba;margin-right:5px;vertical-align:middle}#cloudinfo .led.on{background:var(--ok)}</style>');
 const _enter2=enter;
 enter=function(a){ cloudKey=null; cloudFor=null; cloudAt=0; cloudErr=''; cloudReady=false; clearTimeout(cloudTimer); cloudTimer=null; _enter2(a); cloudPull(a); };
+
+/* ---------- Einmalige Bereinigung (v1.5.2) ----------
+   Im Konto „Tim“ waren Sachen von Jannis gelandet (aus der Zeit vor den Konten). Sie werden einmal entfernt.
+   Eine Kopie bleibt nur auf diesem Gerät unter lernpilot_bereinigt|tim, falls doch etwas fehlt. */
+const CLEAN_ACCOUNTS=['tim'];
+function cleanForeign(a){
+  if(!a||a.admin||!CLEAN_ACCOUNTS.includes(idName(a.name))||state._bereinigt1) return false;
+  try{ localStorage.setItem('lernpilot_bereinigt|'+idName(a.name), JSON.stringify(state)); }catch(e){}
+  const keep={onboarded:state.onboarded, modes:state.modes||[], ai:state.ai};
+  state={...keep, subjects:[], _bereinigt1:true};
+  ui={view: state.onboarded?'home':'onboarding', subjectId:null, tab:'plan', chat:{}, quiz:null, cards:null, busy:false};
+  return true;
+}
+const _cloudPull=cloudPull;
+cloudPull=async function(a){
+  await _cloudPull(a);
+  if(currentAcc===a && cleanForeign(a)){ state._stand=Date.now(); _save(); render(); cloudPush(); }
+};
+
+/* Speichern ins Konto: bei jeder Änderung (nach 2,5 s) und zusätzlich jede Minute */
+let lastPushed=0;
+const _cloudPush=cloudPush;
+cloudPush=async function(){ const st=state._stand||0; await _cloudPush(); if(!cloudErr) lastPushed=st; };
+setInterval(()=>{ if(currentAcc&&cloudReady&&(state._stand||0)>lastPushed&&!cloudBusy) cloudPush(); },60e3);
+
+/* Vorschläge als eigener Bereich für den Admin */
+let fbOpen=0;
+function showFbCount(list){ if(!Array.isArray(list)) return; fbOpen=list.filter(f=>!f.erledigt).length; for(const id of ['fbcount','fbcount2']){ const el=document.getElementById(id); if(el){ el.textContent=fbOpen||''; el.hidden=!fbOpen; } } }
+function fbModal(){
+  adminCode=currentAcc?.adminKey||'';
+  modal(`<h2>Vorschläge</h2><p class="muted" style="margin-top:0">Hier siehst du, welches Konto welchen Vorschlag geschickt hat.</p><div id="a_fb" class="hint">Lade …</div>
+  <div class="row between" style="margin-top:20px"><button class="ghost" onclick="listFeedback()">${ic('refresh')}Aktualisieren</button><button class="ghost" onclick="closeModal()">Schließen</button></div>`);
+  listFeedback();
+}
+const _listFeedback=listFeedback;
+listFeedback=async function(){ await _listFeedback(); fbCount(); };
+async function fbCount(){ if(!currentAcc?.admin) return; try{ showFbCount(await rpc('lp_admin_feedback',{p_admin:currentAcc.adminKey})); }catch(e){} }
+const _renderAside5=renderAside;
+renderAside=function(){
+  _renderAside5();
+  const inner=document.querySelector('#aside .setinner'); if(!inner||!currentAcc?.admin) return;
+  const codes=[...inner.children].find(x=>x.textContent.includes('Codes verwalten'));
+  const html=`<div class="navitem" onclick="fbModal()">${ic('chat')}<span class="lbl">Vorschläge</span><span class="fbbadge" id="fbcount" ${fbOpen?'':'hidden'} title="Offene Vorschläge">${fbOpen||''}</span></div>`;
+  document.querySelector('#aside .setbtn .chev')?.insertAdjacentHTML('beforebegin',`<span class="fbbadge" id="fbcount2" ${fbOpen?'':'hidden'} title="Offene Vorschläge">${fbOpen||''}</span>`);
+  codes?codes.insertAdjacentHTML('beforebegin',html):inner.insertAdjacentHTML('beforeend',html);
+};
+const _enter3=enter;
+enter=function(a){ _enter3(a); fbCount(); };
+setInterval(()=>{ if(document.visibilityState==='visible') fbCount(); },3*60e3);
 
 /* Start: direkt ins zuletzt benutzte Konto (oder ins einzige Konto auf dem Gerät) */
 function gate(){
