@@ -864,7 +864,8 @@ function showLogin(note){
     <div class="logo" style="margin:0 0 18px"><span class="mark">L</span>LernPilot</div>
     <h2>Anmelden</h2>
     <p class="muted" style="margin-top:0">Gib deinen Namen und deinen Code ein. Jeder Code funktioniert nur auf einem Gerät.</p>
-    ${known.length?`<div class="known">${known.map((a,i)=>`<div class="row"><button class="ghost" onclick="enter(accounts()[${i}])">Weiter als ${esc(a.name)}</button><button class="ghost" title="Auf diesem Gerät abmelden" onclick="logoutKnown(${i})">${ic('x')}</button></div>`).join('')}</div>`:''}
+    ${known.length?'<p class="hint" style="margin:0 0 6px">Auf diesem Gerät angemeldet (zum Öffnen brauchst du deinen Code):</p>':''}
+    ${known.length?`<div class="known">${known.map((a,i)=>`<div class="row"><button class="ghost" onclick="pickKnown(${i})">${esc(a.name)}</button><button class="ghost" title="Auf diesem Gerät abmelden" onclick="logoutKnown(${i})">${ic('x')}</button></div>`).join('')}</div>`:''}
     <div style="margin-top:14px"><label>Name</label><input id="g_name" autocomplete="name"></div>
     <div style="margin-top:12px"><label>Code</label><input id="g_code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" onkeydown="if(event.key==='Enter')login()"></div>
     <div class="row" style="margin-top:18px"><button id="g_go" onclick="login()">Anmelden</button></div>
@@ -873,6 +874,7 @@ function showLogin(note){
   </div>`;
   if(note) gateMsg(note,true);
 }
+function pickKnown(i){ const a=accounts()[i]; if(!a) return; document.getElementById('g_name').value=a.name; const c=document.getElementById('g_code'); c.value=''; c.focus(); gateMsg('Gib den Code von „'+a.name+'“ ein.'); }
 function logoutKnown(i){ const a=accounts()[i]; if(a&&confirm('„'+a.name+'“ auf diesem Gerät abmelden? Die Daten bleiben gespeichert. Zum Wiederanmelden reicht derselbe Code auf diesem Gerät.')){ forget(a.name); showLogin(); } }
 const loginText={ungueltig:'Diesen Code gibt es nicht. Prüfe die Schreibweise.',name:'Der Code gehört zu einem anderen Namen. Gib deinen Namen so ein, wie Jannis ihn angelegt hat.',benutzt:'Dieser Code wurde schon auf einem anderen Gerät benutzt. Jeder Code gilt nur für ein Gerät.'};
 async function login(){
@@ -881,7 +883,9 @@ async function login(){
   const b=document.getElementById('g_go'); b.disabled=true; gateMsg('Prüfe Code …');
   try{
     let a=null;
-    if(await pbkdf('admin|'+code)===ADMIN) a={name,admin:true,adminKey:code};
+    const known=accounts().find(x=>idName(x.name)===idName(name)&&normCode(x.code||x.adminKey)===code);
+    if(known) a=known;
+    else if(await pbkdf('admin|'+code)===ADMIN) a={name,admin:true,adminKey:code};
     else{
       const r=await rpc('lp_redeem',{p_code:code,p_name:name,p_device:deviceId()});
       if(r==='ok') a={name,code};
@@ -1145,7 +1149,8 @@ document.head.insertAdjacentHTML('beforeend','<style>.setrow{display:flex;justif
 /* ---------- Versionen und Neuigkeiten ----------
    Neue Version: oben in CHANGES einen Eintrag ergänzen. Die erste Zeile ist die aktuelle Version. */
 const CHANGES=[
-  {v:'1.5', d:'20.12.2026', neu:['Der KI-Chat weiß jetzt automatisch, woran du gerade arbeitest: welche Quizfrage, Karteikarte, Lücke oder Aufgabe offen ist und was du geantwortet hast. Du kannst also einfach fragen „Warum ist das so?“ oder „Erklär mir Frage 2“.']},
+  {v:'1.6', d:'20.12.2026', neu:['Der KI-Chat weiß jetzt automatisch, woran du gerade arbeitest: welche Quizfrage, Karteikarte, Lücke oder Aufgabe offen ist und was du geantwortet hast. Du kannst also einfach fragen „Warum ist das so?“ oder „Erklär mir Frage 2“.']},
+  {v:'1.5', d:'20.12.2026', neu:['Deine Sachen sind jetzt in deinem Konto gespeichert, verschlüsselt. Jeder sieht nach dem Anmelden nur seine eigenen Fächer, Pläne und Spielstände, auch nach dem Neuinstallieren oder auf einem neuen Gerät.','Abmelden: Unter „Einstellungen“ → „Abmelden“ verschwinden deine Sachen von einem geteilten Gerät. Zum Wiederanmelden brauchst du deinen Code.','Dunkler Modus: Unter „Einstellungen“ → „Darstellung“ zwischen Hell, Dunkel und Automatisch wechseln.']},
   {v:'1.4', d:'20.12.2026', neu:['Backshift-Spiel für Englisch (Reported Speech): Im Fach Englisch gibt es den Tab „Grammatik“ mit Übungsrunden, Merkzettel und Abschlussrunde.','Verpasste Aufgaben rücken automatisch auf die nächsten Lerntage.','Fehler aus der Probearbeit kommen als Extra-Blöcke in deinen Lernplan.','„Wie bereit bist du?“: Bereitschaft pro Thema mit grober Notenprognose im Lernplan und in der Übersicht.','Karteikarten bewertest du jetzt von 1 bis 5. Unsichere Karten kommen früher wieder, unter „Fällige Karten“.','Antworten einsprechen statt tippen, und KI-Antworten, Korrekturen und Karten vorlesen lassen.','Im KI-Chat gibt es erst Tipps und die Lösung erst, wenn du danach fragst (abschaltbar).','Neu unter „Lernen“: Lückentext und Zuordnen-Spiel auf Zeit.','Lerntimer mit Pausen, Lern-Serie und Wochenziel in der Übersicht.','Vokabeln vom Foto der Buchseite werden zu Karteikarten.','Lernzettel zum Ausdrucken oder als PDF, und alle Lerntermine als Kalenderdatei mit Erinnerung.']},
   {v:'1.3', d:'20.12.2026', neu:['Vorschläge und Feedback: Unter „Einstellungen“ → „Vorschlag senden“ kannst du Jannis Verbesserungen, Fehler oder Ideen schicken.','Neuigkeiten: Nach einem Update siehst du einmal, was neu ist. Die Versionsnummer steht oben neben „LernPilot“, antippen zeigt alle Änderungen.','LernPilot prüft beim Öffnen, ob es eine neuere Version gibt, und bietet „Jetzt laden“ an.','Einstellungen klappen in der Seitenleiste weich auf, statt den Hauptbildschirm zu belegen.']},
   {v:'1.2', d:'20.12.2026', neu:['Kostenlose LernPilot-KI: Funktioniert ohne eigenen API-Schlüssel und ist voreingestellt.']},
@@ -1171,12 +1176,18 @@ async function checkUpdate(){
   try{ const t=await (await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html?u='+Date.now(),{cache:'no-store'})).text();
     const m=t.match(/const CHANGES=\[\s*\{v:'([\d.]+)'/); if(!m||vnum(m[1])<=vnum(LP_VERSION)) return;
     updShown=true;
-    const bar=document.createElement('div'); bar.className='updbar';
-    bar.innerHTML=`<span><b>Update verfügbar:</b> Version ${esc(m[1])}</span><button onclick="location.reload()">Jetzt laden</button><button class="ghost" onclick="this.parentElement.remove()">Später</button>`;
+    const bar=document.createElement('div'); bar.className='updbar'; let n=15;
+    bar.innerHTML=`<span><b>Update auf Version ${esc(m[1])}.</b> Die Seite lädt sich in <b id="updn">${n}</b> Sekunden neu, deine Sachen bleiben gespeichert.</span><button onclick="updReload('${esc(m[1])}')">Jetzt neu laden</button>`;
     document.body.append(bar);
+    const tick=setInterval(()=>{ n--; const el=document.getElementById('updn'); if(el) el.textContent=n; if(n<=0){ clearInterval(tick); updReload(m[1]); } },1000);
   }catch(e){}
 }
-setTimeout(checkUpdate,4000); setInterval(checkUpdate,30*60e3);
+async function updReload(v){
+  try{ if(typeof cloudPush==='function'&&currentAcc){ clearTimeout(cloudTimer); await Promise.race([cloudPush(),new Promise(r=>setTimeout(r,4000))]); } }catch(e){}
+  location.replace(location.pathname+'?v='+encodeURIComponent(v||Date.now())); // neue Adresse umgeht den Browser-Cache
+}
+if(/[?&]v=/.test(location.search)) history.replaceState(null,'',location.pathname+location.hash);
+setTimeout(checkUpdate,4000); setInterval(()=>{ if(document.visibilityState==='visible') checkUpdate(); },2*60e3);
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkUpdate(); });
 
 /* ---------- Vorschläge und Feedback ---------- */
@@ -1227,6 +1238,128 @@ renderAside=function(){
 const _enter=enter;
 enter=function(a){ _enter(a); newsFor(a.name); };
 document.head.insertAdjacentHTML('beforeend','<style>.vbadge{font-family:var(--sans);font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent-dark);border:none;margin-left:2px}.vbadge:hover{background:var(--accent);color:#fff}.chg{padding:10px 0;border-top:1px solid var(--line2)}.chg:first-of-type{border-top:none}.chg ul{margin:6px 0 0;padding-left:20px;color:var(--ink2)}.chg li{margin:3px 0}.updbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.2);animation:updin .35s cubic-bezier(.2,.8,.2,1)}.updbar .ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}@keyframes updin{from{opacity:0;transform:translate(-50%,12px)}}.fbitem{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;background:#fff}.fbitem p{margin:6px 0;color:var(--ink2);font-size:13.5px}.fbitem.done{opacity:.55}.fbkind label{gap:6px}</style>');
+
+/* ---------- Daten pro Konto in der Cloud (verschlüsselt) ----------
+   Alles, was in einem Konto steht, wird verschlüsselt in Supabase gespeichert. Der Schlüssel entsteht
+   aus Code und Name nur auf dem Gerät, deshalb kann niemand sonst (auch nicht Jannis) die Daten lesen. */
+let cloudKey=null, cloudTimer=null, cloudBusy=false, cloudAt=0, cloudErr='', cloudFor=null, cloudReady=false;
+const b64=buf=>{ let s=''; const a=new Uint8Array(buf); for(let i=0;i<a.length;i+=0x8000) s+=String.fromCharCode.apply(null,a.subarray(i,i+0x8000)); return btoa(s); };
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+function cloudSecret(a){ return a?.admin?a.adminKey:a?.code; }
+function cloudArgs(a){ return {p_code:a.admin?'':a.code, p_device:deviceId(), p_admin:a.admin?a.adminKey:'', p_name:a.name}; }
+async function getCloudKey(a){
+  if(cloudKey&&cloudFor===a) return cloudKey;
+  const enc=new TextEncoder(), base=await crypto.subtle.importKey('raw',enc.encode(normCode(cloudSecret(a))+'|'+idName(a.name)),'PBKDF2',false,['deriveKey']);
+  cloudKey=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:enc.encode('lernpilot-daten'),iterations:150000},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  cloudFor=a; return cloudKey;
+}
+async function gz(bytes,dir){
+  if(typeof CompressionStream==='undefined') return null;
+  const s=new Blob([bytes]).stream().pipeThrough(dir?new CompressionStream('gzip'):new DecompressionStream('gzip'));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function pack(a,obj){
+  let bytes=new TextEncoder().encode(JSON.stringify(obj)), z=await gz(bytes,true), flag='z';
+  if(!z){ z=bytes; flag='p'; }
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},await getCloudKey(a),z);
+  return 'lp1'+flag+':'+b64(iv)+':'+b64(ct);
+}
+async function unpack(a,str){
+  const [head,iv,ct]=str.split(':');
+  let bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(iv)},await getCloudKey(a),unb64(ct)));
+  if(head==='lp1z') bytes=await gz(bytes,false);
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+function cloudData(){ return {...state, ai:{...state.ai, keys:{}}}; } // eigene API-Schlüssel bleiben nur auf dem Gerät
+async function cloudPush(){
+  const a=currentAcc; if(!a||!cloudSecret(a)) return;
+  if(cloudBusy){ cloudSchedule(); return; }
+  cloudBusy=true;
+  try{ const r=await rpc('lp_daten_save',{...cloudArgs(a),p_daten:await pack(a,cloudData()),p_stand:state._stand||Date.now()});
+    if(r!=='ok') throw Error(r==='zugross'?'Deine Daten sind zu groß. Lösche große Fotos oder Dateien.':r==='ungueltig'?'Konto nicht gültig':r);
+    cloudAt=Date.now(); cloudErr='';
+  }catch(e){ cloudErr=e.message; clearTimeout(cloudTimer); cloudTimer=setTimeout(cloudPush,60e3); }
+  finally{ cloudBusy=false; updCloudInfo(); }
+}
+function cloudSchedule(){ clearTimeout(cloudTimer); cloudTimer=setTimeout(cloudPush,2500); }
+const _save=save;
+// Erst nach dem Abgleich mit der Cloud zählen Änderungen als neuer Stand, sonst würde ein leeres neues Gerät die Cloud überschreiben.
+save=function(){ if(currentAcc&&cloudReady){ state._stand=Date.now(); _save(); cloudSchedule(); } else _save(); };
+/* Beim Anmelden: Stand aus der Cloud holen, wenn er neuer ist als der auf dem Gerät */
+async function cloudPull(a){
+  try{
+    const r=await rpc('lp_daten_load',cloudArgs(a)); if(currentAcc!==a) return;
+    cloudReady=true;
+    if(r?.fehler){ cloudErr='Konto nicht gültig'; return updCloudInfo(); }
+    const local=state._stand||0;
+    if(r.daten && r.stand>local){
+      const d=await unpack(a,r.daten); if(currentAcc!==a) return;
+      const keys=state.ai?.keys||{}; state=d; state.ai={...(state.ai||{}),keys:{...keys}};
+      _save(); cloudAt=Date.now(); cloudErr='';
+      ui={view: state.onboarded ? (state.subjects[0] ? 'subject' : 'home') : 'onboarding', subjectId: state.subjects[0]?.id, tab:'plan', chat:{}, quiz:null, cards:null, busy:false};
+      render(); if(local) toast('Neuester Stand aus deinem Konto geladen');
+    } else if(local>(r.stand||0) || (!r.daten && (state.subjects.length||state.onboarded))){ if(!state._stand){ state._stand=Date.now(); _save(); } cloudPush(); }
+    else { cloudAt=Date.now(); updCloudInfo(); }
+  }catch(e){ cloudReady=true; cloudErr=navigator.onLine===false?'Kein Internet':e.message; updCloudInfo(); }
+}
+function updCloudInfo(){ const el=document.getElementById('cloudinfo'); if(el) el.innerHTML=cloudInfoText(); }
+function cloudInfoText(){ return cloudErr?`<span class="led"></span>nicht gesichert`:cloudAt?`<span class="led on"></span>gesichert`:`<span class="led"></span>…`; }
+/* Abmelden: Konto und seine Daten von diesem Gerät entfernen (in der Cloud bleiben sie) */
+async function logoutDevice(){
+  const a=currentAcc; if(!a) return;
+  if(!confirm('„'+a.name+'“ auf diesem Gerät abmelden? Deine Sachen werden von diesem Gerät entfernt und bleiben in deinem Konto gespeichert. Zum Wiederanmelden brauchst du deinen Code.')) return;
+  clearTimeout(cloudTimer); if(!cloudErr){ try{ await cloudPush(); }catch(e){} }
+  if(cloudErr&&!confirm('Der letzte Stand konnte nicht in deinem Konto gesichert werden ('+cloudErr+'). Trotzdem abmelden? Dann gehen Änderungen auf diesem Gerät verloren.')) return;
+  localStorage.removeItem(storeKey); forget(a.name); lsSet(CUR_KEY,''); cloudKey=null; cloudFor=null; cloudAt=0; cloudErr='';
+  showLogin();
+}
+window.addEventListener('pagehide',()=>{ if(cloudTimer&&currentAcc){ clearTimeout(cloudTimer); cloudPush(); } });
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'&&cloudTimer&&currentAcc){ clearTimeout(cloudTimer); cloudPush(); } });
+
+/* ---------- Dunkler Modus ---------- */
+const THEME_KEY='lernpilot_theme', THEMES={auto:'Automatisch',hell:'Hell',dunkel:'Dunkel'};
+const darkMQ=window.matchMedia?.('(prefers-color-scheme: dark)');
+function applyTheme(){
+  const t=lsGet(THEME_KEY,'auto'), dark=t==='dunkel'||(t==='auto'&&darkMQ?.matches);
+  document.documentElement.classList.toggle('dark',!!dark);
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content',dark?'#14191a':'#16695c');
+}
+function cycleTheme(){ const order=['auto','hell','dunkel'], t=lsGet(THEME_KEY,'auto'); lsSet(THEME_KEY,order[(order.indexOf(t)+1)%3]); applyTheme(); renderAside(); }
+darkMQ?.addEventListener?.('change',applyTheme);
+applyTheme();
+document.head.insertAdjacentHTML('beforeend',`<style>
+html.dark{--bg:#14191a;--panel:#1a2123;--card:#1f2729;--ink:#e6ebe8;--ink2:#b9c4c0;--muted:#87928d;--line:#30393b;--line2:#273032;--accent:#2a8f7d;--accent-dark:#8fdcca;--accent-soft:#1c3531;--ok:#4cb9a2;--ok-soft:#1c3531;--bad:#e5837a;--bad-soft:#3b2421;--warm:#2b2721;color-scheme:dark}
+html.dark body{background:var(--bg);color:var(--ink)}
+html.dark input,html.dark select,html.dark textarea,html.dark .cb,html.dark .mode,html.dark .prov,html.dark .opt,html.dark .modal,html.dark table.t,html.dark .fold,html.dark .feedback,html.dark .gate-card,html.dark details.acc,html.dark .fbitem,html.dark .rate button,html.dark .match button,html.dark #plus-timer,html.dark .card,html.dark .face{background:var(--card);color:var(--ink)}
+html.dark button.ghost{background:transparent;color:var(--ink)}
+html.dark button.ghost:hover,html.dark .drop:hover,html.dark .drop.over,html.dark .match button:hover,html.dark .opt:hover{background:var(--line2)}
+html.dark .navitem:hover{background:var(--line2)}
+html.dark .mode.sel{background:var(--accent-soft)}
+html.dark .mode:hover,html.dark .prov:hover,html.dark button.ghost:hover,html.dark .drop,html.dark .cloze input{border-color:var(--line)}
+html.dark .cb{border-color:#56615f}
+html.dark .switch .tr{background:#3a4446}
+html.dark .swatch{border-color:var(--card)}
+html.dark .modal-bg{background:rgba(0,0,0,.55)}
+html.dark .toast,html.dark .updbar{background:#2c3537;color:var(--ink)}
+html.dark a{color:var(--accent-dark)}
+html.dark .callout{background:var(--accent-soft)}
+html.dark .led{background:#56615f}html.dark .led.on{background:var(--ok)}
+html.dark img.thumb{opacity:.9}
+body,aside,.card,.modal,input,textarea,.navitem{transition:background-color .25s ease,color .25s ease,border-color .25s ease}
+</style>`);
+
+/* Einstellungen: Darstellung, Sicherung im Konto, Abmelden */
+const _renderAside4=renderAside;
+renderAside=function(){
+  _renderAside4();
+  const inner=document.querySelector('#aside .setinner'); if(!inner) return;
+  inner.insertAdjacentHTML('afterbegin',`<div class="navitem" onclick="cycleTheme()"><svg class="i" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg><span class="lbl">Darstellung</span><span class="count">${THEMES[lsGet(THEME_KEY,'auto')]}</span></div>`);
+  if(currentAcc) inner.insertAdjacentHTML('beforeend',`<div class="navitem" onclick="cloudPush()" title="Jetzt im Konto sichern"><svg class="i" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.5A3.8 3.8 0 0 1 17.5 18z"/></svg><span class="lbl">Im Konto</span><span class="count" id="cloudinfo">${cloudInfoText()}</span></div><div class="navitem" onclick="logoutDevice()"><svg class="i" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></svg><span class="lbl">Abmelden</span></div>`);
+};
+document.head.insertAdjacentHTML('beforeend','<style>#cloudinfo .led{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c9c5ba;margin-right:5px;vertical-align:middle}#cloudinfo .led.on{background:var(--ok)}</style>');
+const _enter2=enter;
+enter=function(a){ cloudKey=null; cloudFor=null; cloudAt=0; cloudErr=''; cloudReady=false; clearTimeout(cloudTimer); cloudTimer=null; _enter2(a); cloudPull(a); };
 
 /* Start: direkt ins zuletzt benutzte Konto (oder ins einzige Konto auf dem Gerät) */
 function gate(){

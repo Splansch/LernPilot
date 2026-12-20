@@ -215,3 +215,63 @@ end $$;
 
 grant execute on function public.lp_feedback_send(text,text,text,text,text), public.lp_admin_feedback(text),
   public.lp_admin_feedback_set(text,bigint,boolean), public.lp_admin_feedback_delete(text,bigint) to anon, authenticated;
+
+-- ===== Daten pro Konto in der Cloud (Teil 4) =====
+-- Die Daten kommen schon verschlüsselt an (Schlüssel aus Code und Name, nur auf dem Gerät bekannt).
+-- Auch Jannis als Betreiber kann sie nicht lesen.
+create table if not exists public.lp_daten (
+  wer text primary key,
+  daten text not null,
+  stand bigint not null,
+  am timestamptz not null default now()
+);
+alter table public.lp_daten enable row level security;
+revoke all on public.lp_daten from anon, authenticated;
+
+create or replace function public.lp_daten_wer(p_code text, p_device text, p_admin text, p_name text) returns text
+language plpgsql stable security definer set search_path = public, extensions as $$
+declare w text;
+begin
+  if coalesce(p_admin,'') <> '' then
+    if public.lp_is_admin(p_admin) then return 'admin:' || public.lp_name_id(p_name); end if;
+    return null;
+  end if;
+  select 'code:' || code_hash into w from public.lp_codes where code_hash = public.lp_hash(p_code) and device = p_device;
+  return w;
+end $$;
+revoke execute on function public.lp_daten_wer(text,text,text,text) from public, anon, authenticated;
+
+-- ok | ungueltig | zugross
+create or replace function public.lp_daten_save(p_code text, p_device text, p_admin text, p_name text, p_daten text, p_stand bigint) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+declare w text := public.lp_daten_wer(p_code, p_device, p_admin, p_name);
+begin
+  if w is null then return 'ungueltig'; end if;
+  if length(p_daten) > 30000000 then return 'zugross'; end if;
+  insert into public.lp_daten(wer, daten, stand, am) values (w, p_daten, p_stand, now())
+    on conflict (wer) do update set daten = excluded.daten, stand = excluded.stand, am = now();
+  return 'ok';
+end $$;
+
+-- {stand, daten} | {stand:0} | {fehler}
+create or replace function public.lp_daten_load(p_code text, p_device text, p_admin text, p_name text) returns jsonb
+language plpgsql security definer set search_path = public, extensions as $$
+declare w text := public.lp_daten_wer(p_code, p_device, p_admin, p_name); r public.lp_daten;
+begin
+  if w is null then return jsonb_build_object('fehler', 'ungueltig'); end if;
+  select * into r from public.lp_daten where wer = w;
+  if not found then return jsonb_build_object('stand', 0); end if;
+  return jsonb_build_object('stand', r.stand, 'daten', r.daten, 'am', r.am);
+end $$;
+
+-- Beim Löschen eines Codes auch seine Daten löschen
+create or replace function public.lp_admin_delete(p_admin text, p_id bigint) returns text
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.lp_is_admin(p_admin) then return 'verboten'; end if;
+  delete from public.lp_daten where wer = (select 'code:' || code_hash from public.lp_codes where id = p_id);
+  delete from public.lp_codes where id = p_id;
+  return 'ok';
+end $$;
+
+grant execute on function public.lp_daten_save(text,text,text,text,text,bigint), public.lp_daten_load(text,text,text,text) to anon, authenticated;
