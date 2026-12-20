@@ -209,7 +209,7 @@ const P_blockDone=blockDone, P_blockAgain=blockAgain;
 blockDone=function(){ const b=ui.block; if(b){ record(subj(),b.task.topic||b.task.title,b.solo?1:.85); if(!allTasks(subj()).some(t=>t.id===b.task.id)) logAct(+b.task.minutes||10); } return P_blockDone.apply(this,arguments); };
 blockAgain=function(){ const b=ui.block; if(b) record(subj(),b.task.topic||b.task.title,.3); return P_blockAgain.apply(this,arguments); };
 const P_answerQuiz=answerQuiz;
-answerQuiz=function(k){ const q=ui.quiz; if(q&&q.qs&&q.answered==null){ record(subj(),q.topic,k===q.qs[q.i].correct?1:0); if(q.i===q.qs.length-1) logAct(ui.activeTask?0:5); } return P_answerQuiz.apply(this,arguments); };
+answerQuiz=function(k){ const q=ui.quiz; if(q&&q.qs&&q.answered==null){ q.log=q.log||{}; q.log[q.i]=k; record(subj(),q.topic,k===q.qs[q.i].correct?1:0); if(q.i===q.qs.length-1) logAct(ui.activeTask?0:5); } return P_answerQuiz.apply(this,arguments); };
 
 /* ---------- 4 Karteikarten 1 bis 5 mit Wiederholung in Abständen ---------- */
 const INTERVAL={1:0,2:1,3:2,4:4,5:8};
@@ -282,6 +282,7 @@ let chatting=false;
 const P_tutorSystem=tutorSystem;
 tutorSystem=function(s){
   let t=P_tutorSystem.apply(this,arguments);
+  if(chatting){ const c=currentContext(); if(c) t=t.replace('=== UNTERRICHTSMATERIAL ===',c+'\n\n=== UNTERRICHTSMATERIAL ==='); }
   if(chatting&&state.hintLadder!==false) t=t.replace('=== UNTERRICHTSMATERIAL ===',`TIPP-LEITER (wichtig): Wenn der Schüler eine Aufgabe oder Übung gelöst haben will, verrate die Lösung nicht sofort. Gehe in Stufen vor:
 Stufe 1: eine Rückfrage oder ein Denkanstoß, was er schon weiß.
 Stufe 2 (wenn er „nächster Tipp“ schreibt oder nicht weiterkommt): ein konkreter Hinweis auf den nächsten Schritt.
@@ -292,6 +293,35 @@ Beende jede Tipp-Antwort mit einer kurzen Frage, die ihn selbst weitermachen lä
 === UNTERRICHTSMATERIAL ===`);
   return t;
 };
+
+/* Was gerade auf dem Bildschirm offen ist, bekommt die KI im Chat automatisch mit */
+function currentContext(){
+  const s=subj(); if(!s) return '';
+  const L=[]; const letters='ABCD';
+  const q=ui.quiz;
+  if(q&&q.qs){
+    const cur=Math.min(q.i,q.qs.length-1);
+    L.push(`Der Schüler macht gerade ein Quiz${q.topic?' zum Thema „'+q.topic+'“':''} mit ${q.qs.length} Fragen. ${q.i>=q.qs.length?'Das Quiz ist fertig, Ergebnis: '+q.score+' von '+q.qs.length+' richtig.':'Er ist bei Frage '+(q.i+1)+' von '+q.qs.length+'.'}`);
+    q.qs.forEach((x,i)=>{
+      if(i>cur) return;
+      const a=i===q.i?q.answered:(q.log||{})[i];
+      L.push(`Frage ${i+1}: ${x.q}\n  Antworten: ${x.options.map((o,k)=>letters[k]+') '+o).join('  ')}\n  Richtig: ${letters[x.correct]}) ${x.options[x.correct]}`+
+        (a!=null?`\n  Gewählt: ${letters[a]}) ${x.options[a]} (${a===x.correct?'richtig':'falsch'})`:i===q.i?'\n  Noch nicht beantwortet. Verrate die Lösung nicht, gib erst Tipps.':'')+
+        (x.explain&&(a!=null||i<q.i)?`\n  Erklärung in der App: ${x.explain}`:''));
+    });
+    L.push('Wenn der Schüler „diese Frage“, „die Aufgabe“ oder „Frage 2“ sagt, meint er diese Quizfragen. Frag nicht nach, welche Aufgabe gemeint ist.');
+  }
+  const k=ui.cards;
+  if(k&&k.cards){ const c=k.cards[Math.min(k.i,k.cards.length-1)]; if(c) L.push(`Der Schüler lernt gerade Karteikarten (Karte ${Math.min(k.i+1,k.cards.length)} von ${k.cards.length}). Aktuelle Karte: Vorderseite „${c.front}“, Rückseite „${c.back}“${k.flip?' (umgedreht)':' (noch nicht umgedreht, Rückseite nicht verraten)'}.`); }
+  const z=ui.cloze;
+  if(z&&z.data){ L.push(`Der Schüler bearbeitet gerade einen Lückentext „${z.data.titel||''}“:\n${z.data.text}\n`+z.data.luecken.map(l=>`Lücke ${l.n}: Lösung „${String(l.loesung).split('|')[0]}“, Eingabe des Schülers: „${z.answers[l.n]||''}“${z.checked?(clozeOk(l.n)?' (richtig)':' (falsch)'):''}`).join('\n')+(z.checked?'':'\nNoch nicht geprüft: Lösungen nicht verraten, nur Tipps.')); }
+  const m=ui.match;
+  if(m&&m.pairs) L.push('Der Schüler spielt gerade das Zuordnen-Spiel mit diesen Paaren: '+m.pairs.map(p=>p.a+' = '+p.b).join('; ')+'.');
+  const b=ui.block;
+  if(b&&b.data) L.push(`Der Schüler arbeitet gerade an einem Lernblock „${b.task.title}“.\nAufgabe: ${b.data.aufgabe}\nZiel: ${b.data.ziel||''}\nMusterlösung (nur für dich, nicht sofort verraten): ${b.data.loesung||''}`+(b.answer?`\nSeine bisherige Antwort: ${b.answer}`:'')+(b.feedback?`\nKorrektur der App: ${b.feedback}`:''));
+  if(ui.activeTask){ const t=allTasks(s).find(x=>x.id===ui.activeTask); if(t) L.push(`Aktuelle Aufgabe aus dem Lernplan: „${t.title}“${t.topic?', Thema '+t.topic:''}${t.goal?', Ziel: '+t.goal:''}.`); }
+  return L.length?'=== WAS DER SCHÜLER GERADE OFFEN HAT ===\n'+L.join('\n')+'\nBeziehe dich direkt darauf.':'';
+}
 const P_sendChat=sendChat;
 sendChat=async function(){ chatting=true; const p=P_sendChat.apply(this,arguments); chatting=false; return p; };
 function toggleLadder(){ state.hintLadder=state.hintLadder===false; save(); render(); }
