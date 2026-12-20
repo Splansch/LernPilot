@@ -959,6 +959,27 @@ aiModal=function(){
   document.querySelector('.modal .danger')?.remove();
 };
 
+/* ---------- Einstellungen: KI, Lernart, Sichern, Konto an einem Ort (nicht mehr in der Seitenleiste) ---------- */
+ICONS.gear='<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
+const _renderAside2=renderAside;
+renderAside=function(){
+  _renderAside2();
+  const b=document.querySelector('#aside .aside-bottom'); if(!b) return;
+  b.innerHTML=`<div class="navitem" onclick="settingsModal()">${ic('gear')}Einstellungen${currentAcc?`<span class="count accname">${esc(currentAcc.name)}</span>`:''}</div>`;
+};
+function settingsModal(){
+  const p=PROVIDERS[state.ai.provider]||{name:'?'}, ok=aiReady();
+  const sec=(title,text,btns)=>`<div class="setrow"><div><b>${title}</b><p class="hint" style="margin:2px 0 0">${text}</p></div><div class="row">${btns}</div></div>`;
+  modal(`<h2>Einstellungen</h2>
+  ${sec('KI', `<span class="led ${ok?'on':''}"></span> ${ok?'Verbunden mit '+esc(p.name):'Keine KI verbunden'}`, `<button class="ghost" onclick="aiModal()">${ic('link')}Ändern</button>`)}
+  ${sec('Lernart', esc(MODES.filter(m=>state.modes.includes(m.id)).map(m=>m.name).join(', ')||'Noch nicht gewählt'), `<button class="ghost" onclick="closeModal();go('onboarding')">${ic('target')}Ändern</button>`)}
+  ${sec('Sichern und laden','Alle Daten als Datei sichern oder eine Sicherung laden.', `<button class="ghost" onclick="backupModal()">${ic('archive')}Öffnen</button>`)}
+  ${currentAcc?.admin?sec('Codes verwalten','Codes erstellen, Aktivität sehen, Geräte freigeben.', `<button class="ghost" onclick="adminModal()">${ic('key')}Öffnen</button>`):''}
+  ${currentAcc?sec('Konto','Angemeldet als '+esc(currentAcc.name)+' · Version '+VERSION, `<button class="ghost" onclick="switchAccount()">${ic('user')}Konto wechseln</button>`):''}
+  <div class="row end" style="margin-top:20px"><button class="ghost" onclick="closeModal()">Schließen</button></div>`);
+}
+document.head.insertAdjacentHTML('beforeend','<style>.setrow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--line2)}.setrow:first-of-type{border-top:none}.setrow .led{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c9c5ba;margin-right:4px;vertical-align:middle}.setrow .led.on{background:var(--ok)}@media(max-width:560px){.setrow{flex-direction:column;align-items:flex-start}}</style>');
+
 /* Start: direkt ins zuletzt benutzte Konto (oder ins einzige Konto auf dem Gerät) */
 function gate(){
   try{ navigator.storage?.persist?.(); }catch(e){}
