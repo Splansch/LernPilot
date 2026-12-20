@@ -810,7 +810,7 @@ const EV = {geoeffnet:'geöffnet', fach:'neues Fach', plan:'Lernplan erstellt', 
 function track(ev){
   const a=currentAcc; if(!a||a.admin||!a.code) return;
   const tasks=state.subjects.flatMap(s=>s.plan?.tasks||[]);
-  rpc('lp_ping',{p_code:a.code,p_device:deviceId(),p_event:ev,p_stats:{version:VERSION,faecher:state.subjects.length,dateien:state.subjects.reduce((n,s)=>n+(s.files||[]).length,0),aufgaben:tasks.length,erledigt:tasks.filter(t=>t.done).length,ki:aiReady()}}).catch(()=>{});
+  rpc('lp_ping',{p_code:a.code,p_device:deviceId(),p_event:ev,p_stats:{version:LP_VERSION,faecher:state.subjects.length,dateien:state.subjects.reduce((n,s)=>n+(s.files||[]).length,0),aufgaben:tasks.length,erledigt:tasks.filter(t=>t.done).length,ki:aiReady()}}).catch(()=>{});
 }
 for(const [fn,ev] of [['createSubject','fach'],['makePlan','plan'],['startTask','lernblock'],['checkAnswer','pruefen'],['startQuiz','quiz'],['startCards','karten'],['sendChat','chat']]){
   const orig=window[fn]; if(typeof orig!=='function') continue;
@@ -985,6 +985,90 @@ function toggleSettings(v){
 function settingsModal(){ toggleSettings(true); }
 document.head.insertAdjacentHTML('beforeend','<style>.setpanel{display:grid;grid-template-rows:0fr;opacity:0;transform:translateY(8px);transition:grid-template-rows .32s cubic-bezier(.2,.8,.2,1),opacity .24s ease,transform .32s cubic-bezier(.2,.8,.2,1)}.setpanel.open{grid-template-rows:1fr;opacity:1;transform:none}.setinner{overflow:hidden;min-height:0}.setpanel .navitem{transition:background .15s}.setpanel .count .led{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c9c5ba;margin-right:5px;vertical-align:middle}.setpanel .count .led.on{background:var(--ok)}.setbtn .chev{margin-left:auto;width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(-135deg);transition:transform .3s cubic-bezier(.2,.8,.2,1);opacity:.6}.setbtn.active .chev{transform:rotate(45deg) translate(-2px,-2px)}.aside-bottom .setpanel,.aside-bottom .setbtn{flex-basis:100%}@media(prefers-reduced-motion:reduce){.setpanel,.setbtn .chev{transition:none}}</style>');
 document.head.insertAdjacentHTML('beforeend','<style>.setrow{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--line2)}.setrow:first-of-type{border-top:none}.setrow .led{display:inline-block;width:7px;height:7px;border-radius:50%;background:#c9c5ba;margin-right:4px;vertical-align:middle}.setrow .led.on{background:var(--ok)}@media(max-width:560px){.setrow{flex-direction:column;align-items:flex-start}}</style>');
+
+/* ---------- Versionen und Neuigkeiten ----------
+   Neue Version: oben in CHANGES einen Eintrag ergänzen. Die erste Zeile ist die aktuelle Version. */
+const CHANGES=[
+  {v:'1.3', d:'20.12.2026', neu:['Vorschläge und Feedback: Unter „Einstellungen“ → „Vorschlag senden“ kannst du Jannis Verbesserungen, Fehler oder Ideen schicken.','Neuigkeiten: Nach einem Update siehst du einmal, was neu ist. Die Versionsnummer steht oben neben „LernPilot“, antippen zeigt alle Änderungen.','LernPilot prüft beim Öffnen, ob es eine neuere Version gibt, und bietet „Jetzt laden“ an.','Einstellungen klappen in der Seitenleiste weich auf, statt den Hauptbildschirm zu belegen.']},
+  {v:'1.2', d:'20.12.2026', neu:['Kostenlose LernPilot-KI: Funktioniert ohne eigenen API-Schlüssel und ist voreingestellt.']},
+  {v:'1.1', d:'20.12.2026', neu:['Konten mit Einmal-Codes: Jeder Code gilt nur auf einem Gerät.','App-Icon: LernPilot lässt sich auf dem iPad über „Zum Home-Bildschirm“ wie eine App starten und funktioniert auch ohne Internet.']},
+  {v:'1.0', d:'20.12.2026', neu:['Erste Version: Fächer, Material, Lernplan, Lernblöcke, Quiz, Karteikarten und KI-Chat.']},
+];
+const LP_VERSION=CHANGES[0].v;
+const vnum=v=>String(v).split('.').map(Number).reduce((a,x)=>a*1000+(x||0),0);
+function changesHTML(list){ return list.map(c=>`<div class="chg"><b>Version ${esc(c.v)}</b> <span class="hint">${esc(c.d)}</span><ul>${c.neu.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join(''); }
+function changesModal(){ modal(`<h2>Was ist neu?</h2><p class="muted" style="margin-top:0">Du hast LernPilot ${esc(LP_VERSION)}.</p>${changesHTML(CHANGES)}<div class="row end" style="margin-top:18px"><button onclick="closeModal()">Schließen</button></div>`); }
+function newsFor(name){
+  const k='lernpilot_gesehen|'+idName(name), seen=lsGet(k,'');
+  lsSet(k,LP_VERSION);
+  if(!seen || vnum(seen)>=vnum(LP_VERSION)) return; // neues Konto: keine Neuigkeiten
+  const list=CHANGES.filter(c=>vnum(c.v)>vnum(seen));
+  setTimeout(()=>{ if(document.getElementById('modal').innerHTML) return;
+    modal(`<h2>LernPilot wurde aktualisiert</h2><p class="muted" style="margin-top:0">Neu in Version ${esc(LP_VERSION)}:</p>${changesHTML(list)}<div class="row end" style="margin-top:18px"><button onclick="closeModal()">Verstanden</button></div>`); },600);
+}
+/* Prüfen, ob auf GitHub eine neuere Version liegt */
+let updShown=false;
+async function checkUpdate(){
+  if(updShown||location.protocol!=='https:') return;
+  try{ const t=await (await fetch(location.pathname.replace(/[^/]*$/,'')+'index.html?u='+Date.now(),{cache:'no-store'})).text();
+    const m=t.match(/const CHANGES=\[\s*\{v:'([\d.]+)'/); if(!m||vnum(m[1])<=vnum(LP_VERSION)) return;
+    updShown=true;
+    const bar=document.createElement('div'); bar.className='updbar';
+    bar.innerHTML=`<span><b>Update verfügbar:</b> Version ${esc(m[1])}</span><button onclick="location.reload()">Jetzt laden</button><button class="ghost" onclick="this.parentElement.remove()">Später</button>`;
+    document.body.append(bar);
+  }catch(e){}
+}
+setTimeout(checkUpdate,4000); setInterval(checkUpdate,30*60e3);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkUpdate(); });
+
+/* ---------- Vorschläge und Feedback ---------- */
+function feedbackModal(){
+  modal(`<h2>Vorschlag an Jannis</h2><p class="muted" style="margin-top:0">Was soll besser werden, was funktioniert nicht, was wünschst du dir?</p>
+  <div class="row fbkind" style="margin:14px 0">${['Verbesserung','Fehler','Idee'].map((k,i)=>`<label class="switch"><input type="radio" name="fbk" value="${k}" ${i?'':'checked'} style="width:auto"> ${k}</label>`).join('')}</div>
+  <textarea id="fbtext" maxlength="2000" style="height:150px" placeholder="Schreib hier deinen Vorschlag"></textarea>
+  <p class="hint">Jannis sieht deinen Namen, die LernPilot-Version und deine Nachricht.</p>
+  <div class="row end" style="margin-top:16px"><button class="ghost" onclick="closeModal()">Abbrechen</button><button id="fbsend" onclick="sendFeedback()">${ic('send')}Senden</button></div>`);
+  setTimeout(()=>document.getElementById('fbtext')?.focus(),50);
+}
+async function sendFeedback(){
+  const text=document.getElementById('fbtext').value.trim(); if(!text) return toast('Bitte schreib zuerst etwas.');
+  const a=currentAcc; if(!a?.code) return toast('Vorschläge gehen nur mit einem Konto.');
+  const b=document.getElementById('fbsend'); b.disabled=true;
+  try{ const r=await rpc('lp_feedback_send',{p_code:a.code,p_device:deviceId(),p_kind:document.querySelector('input[name=fbk]:checked').value,p_message:text,p_version:LP_VERSION});
+    if(r!=='ok') throw Error({ungueltig:'Dein Konto ist nicht mehr gültig.',zuviel:'Heute hast du schon viele Vorschläge geschickt. Morgen geht es wieder.',leer:'Bitte schreib zuerst etwas.'}[r]||r);
+    closeModal(); toast('Danke! Jannis hat deinen Vorschlag bekommen.');
+  }catch(e){ toast('Senden ging nicht: '+e.message); b.disabled=false; }
+}
+const _adminModal=adminModal;
+adminModal=function(){
+  _adminModal();
+  document.getElementById('a_list')?.previousElementSibling?.insertAdjacentHTML('beforebegin','<h3 style="margin:22px 0 8px">Vorschläge</h3><div id="a_fb" class="hint">Lade …</div>');
+  listFeedback();
+};
+const _listCodes=listCodes;
+listCodes=function(){ listFeedback(); return _listCodes(); };
+async function listFeedback(){
+  const box=document.getElementById('a_fb'); if(!box) return;
+  try{ const list=await rpc('lp_admin_feedback',{p_admin:adminCode}); if(!Array.isArray(list)) throw Error('Admin-Code passt nicht zum SQL-Skript');
+    if(!list.length){ box.textContent='Noch keine Vorschläge.'; return; }
+    box.innerHTML=list.map(f=>`<div class="fbitem ${f.erledigt?'done':''}"><div class="row between"><b>${esc(f.art)} · ${esc(f.name)}</b><span class="hint">${new Date(f.am).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})}${f.version?' · v'+esc(f.version):''}</span></div>
+      <p>${esc(f.text).replace(/\n/g,'<br>')}</p><div class="row"><button class="ghost small" onclick="fbSet(${f.id},${!f.erledigt})">${f.erledigt?'Wieder öffnen':ic('check')+'Erledigt'}</button><button class="danger small" onclick="fbDel(${f.id})">Löschen</button></div></div>`).join('');
+  }catch(e){ box.textContent='Vorschläge nicht verfügbar: '+e.message+' (SQL-Skript erneut ausführen?)'; }
+}
+async function fbSet(id,done){ await rpc('lp_admin_feedback_set',{p_admin:adminCode,p_id:id,p_done:done}).catch(e=>toast(e.message)); listFeedback(); }
+async function fbDel(id){ if(confirm('Vorschlag löschen?')){ await rpc('lp_admin_feedback_delete',{p_admin:adminCode,p_id:id}).catch(e=>toast(e.message)); listFeedback(); } }
+
+/* Seitenleiste: Versionsnummer am Logo, „Vorschlag senden“ in den Einstellungen */
+const _renderAside3=renderAside;
+renderAside=function(){
+  _renderAside3();
+  document.querySelector('#aside .logo')?.insertAdjacentHTML('beforeend',`<button class="vbadge" onclick="changesModal()" title="Was ist neu?">v${esc(LP_VERSION)}</button>`);
+  const inner=document.querySelector('#aside .setinner');
+  if(inner&&currentAcc&&!currentAcc.admin) inner.insertAdjacentHTML('beforeend',`<div class="navitem" onclick="feedbackModal()">${ic('chat')}<span class="lbl">Vorschlag senden</span></div>`);
+};
+const _enter=enter;
+enter=function(a){ _enter(a); newsFor(a.name); };
+document.head.insertAdjacentHTML('beforeend','<style>.vbadge{font-family:var(--sans);font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;background:var(--accent-soft);color:var(--accent-dark);border:none;margin-left:2px}.vbadge:hover{background:var(--accent);color:#fff}.chg{padding:10px 0;border-top:1px solid var(--line2)}.chg:first-of-type{border-top:none}.chg ul{margin:6px 0 0;padding-left:20px;color:var(--ink2)}.chg li{margin:3px 0}.updbar{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 12px 10px 16px;display:flex;gap:12px;align-items:center;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.2);animation:updin .35s cubic-bezier(.2,.8,.2,1)}.updbar .ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}@keyframes updin{from{opacity:0;transform:translate(-50%,12px)}}.fbitem{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:8px 0;background:#fff}.fbitem p{margin:6px 0;color:var(--ink2);font-size:13.5px}.fbitem.done{opacity:.55}.fbkind label{gap:6px}</style>');
 
 /* Start: direkt ins zuletzt benutzte Konto (oder ins einzige Konto auf dem Gerät) */
 function gate(){
